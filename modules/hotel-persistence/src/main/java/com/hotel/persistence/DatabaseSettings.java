@@ -1,0 +1,25 @@
+package com.hotel.persistence;
+
+/**
+ * Connection settings for the read-model database.
+ *
+ * <p>This is <em>not</em> the event store. Events live in Axon Server; Postgres holds only
+ * derived state — projections and tracking tokens — all of which can be dropped and rebuilt
+ * by replaying the event stream.
+ */
+public record DatabaseSettings(
+        String jdbcUrl,
+        String username,
+        String password,
+        int maximumPoolSize
+) {
+
+    public static DatabaseSettings defaults() {
+        return new DatabaseSettings(
+                "jdbc:postgresql://localhost:5432/hotel",
+                "hotel",
+                "hotel",
+                10
+        );
+    }
+}

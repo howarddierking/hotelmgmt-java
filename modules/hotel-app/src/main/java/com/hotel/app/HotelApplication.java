@@ -1,0 +1,136 @@
+package com.hotel.app;
+
+import com.hotel.api.HotelApi;
+import com.hotel.app.observability.OpenTelemetrySpanFactory;
+import com.hotel.core.HotelDomainConfiguration;
+import com.hotel.integration.IntegrationConfiguration;
+import com.hotel.integration.inbound.InboundIntegrationConsumer;
+import com.hotel.persistence.PersistenceConfiguration;
+import io.axoniq.framework.axonserver.connector.api.AxonServerConfiguration;
+import org.axonframework.common.configuration.AxonConfiguration;
+import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
+import org.axonframework.messaging.commandhandling.gateway.CommandGateway;
+import org.axonframework.messaging.queryhandling.gateway.QueryGateway;
+import org.axonframework.messaging.tracing.SpanFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The composition root — the one place that knows about every module.
+ *
+ * <p>Startup order matters and is deliberate:
+ * <ol>
+ *   <li>infrastructure components are registered (event store connection, tracing, database,
+ *       token store, integration publisher);</li>
+ *   <li>the domain registers its slices;</li>
+ *   <li>Axon starts, which starts the event processors;</li>
+ *   <li>only then are the inbound doors opened — HTTP, then Kafka.</li>
+ * </ol>
+ * Accepting traffic before the processors are running would serve reads from a read model
+ * that is not yet catching up.
+ */
+public final class HotelApplication {
+
+    private static final Logger logger = LoggerFactory.getLogger(HotelApplication.class);
+
+    private final HotelSettings settings;
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    private AxonConfiguration axonConfiguration;
+    private HotelApi api;
+    private InboundIntegrationConsumer inboundConsumer;
+
+    public HotelApplication(HotelSettings settings) {
+        this.settings = settings;
+    }
+
+    public static void main(String[] args) {
+        var application = new HotelApplication(HotelSettings.load());
+        Runtime.getRuntime().addShutdownHook(new Thread(application::stop, "hotel-shutdown"));
+        application.start();
+    }
+
+    public void start() {
+        axonConfiguration = configurer().start();
+
+        var commandGateway = axonConfiguration.getComponent(CommandGateway.class);
+        var queryGateway = axonConfiguration.getComponent(QueryGateway.class);
+
+        api = new HotelApi(settings.api(), commandGateway, queryGateway);
+        logger.info("HTTP API listening on port {}", api.start());
+
+        if (settings.integration().inboundEnabled()) {
+            inboundConsumer = new InboundIntegrationConsumer(settings.integration(), commandGateway, jsonMapper);
+            inboundConsumer.start();
+        }
+
+        logger.info("Hotel application started");
+    }
+
+    /**
+     * Assembles the Axon configuration. Exposed separately from {@link #start()} so tests can
+     * build the same configuration and swap individual components.
+     */
+    public EventSourcingConfigurer configurer() {
+        var configurer = EventSourcingConfigurer.create();
+
+        // --- Event store: Axon Server, running with DCB enabled -------------------------
+        configurer.componentRegistry(registry -> registry.registerComponent(
+                AxonServerConfiguration.class,
+                config -> {
+                    var axonServer = new AxonServerConfiguration();
+                    axonServer.setServers(settings.axonServer().servers());
+                    axonServer.setContext(settings.axonServer().context());
+                    return axonServer;
+                }
+        ));
+
+        // --- Tracing: registering a SpanFactory is the entire opt-in ---------------------
+        // Axon's own enhancers then wrap the command bus, query bus, event store and every
+        // event processor with tracing decorators.
+        configurer.componentRegistry(registry -> registry.registerComponent(
+                SpanFactory.class,
+                config -> OpenTelemetrySpanFactory.usingGlobalOpenTelemetry()
+        ));
+
+        // --- Read models and tracking tokens --------------------------------------------
+        configurer = PersistenceConfiguration.configure(configurer, settings.database());
+
+        // --- The domain ------------------------------------------------------------------
+        configurer = HotelDomainConfiguration.configure(configurer);
+
+        // --- Outbound integration --------------------------------------------------------
+        configurer = IntegrationConfiguration.configure(configurer, settings.integration(), jsonMapper);
+
+        return configurer;
+    }
+
+    public void stop() {
+        // Reverse of startup: stop accepting new work before tearing down what processes it.
+        closeQuietly("inbound consumer", () -> {
+            if (inboundConsumer != null) {
+                inboundConsumer.close();
+            }
+        });
+        closeQuietly("HTTP API", () -> {
+            if (api != null) {
+                api.close();
+            }
+        });
+        closeQuietly("Axon configuration", () -> {
+            if (axonConfiguration != null) {
+                axonConfiguration.shutdown();
+            }
+        });
+        logger.info("Hotel application stopped");
+    }
+
+    private static void closeQuietly(String what, Runnable action) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            logger.warn("Failed to shut down {} cleanly", what, e);
+        }
+    }
+}
