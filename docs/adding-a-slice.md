@@ -4,12 +4,11 @@ This is the recipe for turning one box on an event model into working code. It i
 be followed mechanically — the scaffolding exists so that adding a feature is a routine act,
 not an architectural one.
 
-The two room slices are the worked example throughout. Every file referenced is real and can
-be copied.
+The `register` slice is the worked example throughout. Every file referenced is real and can be
+copied.
 
-**One slice, one directory, named for the slice.** `hotel-core` is a flat list —
-`registerroom/`, `roominventory/`, and so on — with no grouping by entity and no `write/`
-`read/` sub-layers. [ADR-0010](adr/0010-module-boundaries.md) explains why; the short version
+**One slice, one directory, named for the slice.** `hotel-core` is a flat list — `register/`,
+and whatever comes next — with no grouping by entity and no `write/` `read/` sub-layers. [ADR-0010](adr/0010-module-boundaries.md) explains why; the short version
 is that under DCB a slice is not "part of" any entity, so filing it under one would assert a
 relationship the model does not have.
 
@@ -28,13 +27,14 @@ Worked examples:
 
 | Command | The decision depends on | Boundary (tags) |
 |---|---|---|
-| `RegisterRoom` | Has this room number already been claimed? | `roomNumber` |
-| `MakeReservation` | Is the room free on those dates? Is the guest in good standing? | `roomId` + `guestId` |
+| `Register` | Has this email already been registered? | `email` |
+| `MakeReservation` | Is the room free on those dates? Is the guest in good standing? | `roomId` + `email` |
 | `CheckIn` | Does a confirmed reservation exist? Is the room clean? | `reservationId` + `roomId` |
 | `PostCharge` | Is the folio still open? | `folioId` |
 
-Note that `MakeReservation` and `CheckIn` span **two** tags each. That is the point — with
-aggregates, one of those facts would have to be checked against a stale read model.
+`Register` needs exactly one fact, so its boundary is one tag. `MakeReservation` and `CheckIn`
+span **two** each, and that is the point — with aggregates, one of those facts would have to be
+checked against a stale read model.
 
 **Keep the boundary as narrow as the decision allows.** Every extra tag or event type costs
 replay time on every command and creates contention with slices that had no business
@@ -53,15 +53,13 @@ whichever slice happens to write them first. Everything else you are about to wr
 private to the slice.
 
 ```java
-@Event(namespace = RoomRegistered.NAMESPACE, name = RoomRegistered.NAME)
-public record RoomRegistered(
-        @EventTag(key = HotelTags.ROOM_ID)     RoomId roomId,
-        @EventTag(key = HotelTags.ROOM_NUMBER) String roomNumber,
-        RoomType roomType,
-        int capacity
+@Event(namespace = Registered.NAMESPACE, name = Registered.NAME)
+public record Registered(
+        String name,
+        @EventTag(key = HotelTags.EMAIL) String email
 ) {
     public static final String NAMESPACE = "hotel";
-    public static final String NAME = "RoomRegistered";
+    public static final String NAME = "Registered";
     public static final QualifiedName TYPE = new QualifiedName(NAMESPACE, NAME);
 }
 ```
@@ -77,9 +75,11 @@ This is not hypothetical. It happened here when the slices were flattened out of
 `room/` grouping, and a duplicate room number went straight through. Add a case to
 `EventNamingTest` for every event you add — that test is the only warning you get.
 
-**Tag every component another slice might need to select on.** Adding a tag later does not
-retroactively tag events already written, so an untagged field is invisible to future
-boundaries. Over-tagging is cheap; under-tagging requires an event-store migration.
+**Tag every component another slice might need to select on** — and only those. Here `email`
+is tagged and `name` is not, because only the email identifies which guest this is. Adding a tag
+later does not retroactively tag events already written, so an untagged field is invisible to
+future boundaries; under-tagging requires an event-store migration to fix, while an extra tag
+merely costs a little index.
 
 Add new keys to `shared/HotelTags.java` — never a string literal. A typo in a tag key produces
 an *empty* boundary, which means the decision still runs, just blind. That is the failure mode
@@ -88,21 +88,21 @@ to fear.
 ### 2. The boundary identity
 
 ```java
-public record RoomNumber(String value) { … }
+public record EmailAddress(String value) { … }
 ```
 
-This is the identity of *the boundary*, not of an entity. `RegisterRoom` decides whether a
-room number is free, so the boundary is the room number. A slice spanning two tags takes a
-record with two components — see `SubscriptionId` in AxonIQ's university demo.
+This is the identity of *the boundary*, not of an entity. `Register` decides whether an email
+address is still free, so the boundary is the address. A slice spanning two tags takes a record
+with two components — see `SubscriptionId` in AxonIQ's university demo.
 
 ### 3. The command
 
 ```java
-public record RegisterRoom(RoomId roomId, String roomNumber, RoomType roomType, int capacity) {
+public record Register(String name, String email) {
 
     @TargetEntityId
-    private RoomNumber targetRoomNumber() {
-        return new RoomNumber(roomNumber);
+    private EmailAddress targetEmail() {
+        return new EmailAddress(email);
     }
 }
 ```
@@ -112,23 +112,23 @@ carrying it as a field) keeps the caller thinking in domain terms.
 
 ### 4. The command handler — the heart of the slice
 
-See `RegisterRoomCommandHandler` in full. The shape is always the same three parts:
+See `RegisterCommandHandler` in full. The shape is always the same three parts:
 
 ```java
-class RegisterRoomCommandHandler {
+class RegisterCommandHandler {
 
     // (1) thin: source, decide, append. No logic here.
     @CommandHandler
-    void handle(RegisterRoom command, @InjectEntity @Nullable State state, EventAppender events) {
+    void handle(Register command, @InjectEntity @Nullable State state, EventAppender events) {
         events.append(decide(command, state));
     }
 
     // (2) pure: the business rules. No framework types — trivially unit-testable.
-    private List<RoomRegistered> decide(RegisterRoom command, @Nullable State state) {
+    private List<Registered> decide(Register command, @Nullable State state) {
         if (state != null && state.registered) {
-            throw new RoomNumberAlreadyRegistered(command.roomNumber());
+            throw new GuestAlreadyRegistered();
         }
-        return List.of(new RoomRegistered(…));
+        return List.of(new Registered(…));
     }
 
     // (3) the boundary: what it depends on, and how events fold into it.
@@ -138,13 +138,13 @@ class RegisterRoomCommandHandler {
 
         @EntityCreator private State() {}
 
-        @EventSourcingHandler private void evolve(RoomRegistered event) { registered = true; }
+        @EventSourcingHandler private void evolve(Registered event) { registered = true; }
 
         @EventCriteriaBuilder
-        private static EventCriteria resolveCriteria(RoomNumber roomNumber) {
+        private static EventCriteria resolveCriteria(EmailAddress email) {
             return EventCriteria
-                    .havingTags(Tag.of(HotelTags.ROOM_NUMBER, roomNumber.value()))
-                    .andBeingOneOfTypes(RoomRegistered.TYPE);   // never class.getName()
+                    .havingTags(Tag.of(HotelTags.EMAIL, email.value()))
+                    .andBeingOneOfTypes(Registered.TYPE);   // never class.getName()
         }
     }
 }
@@ -165,24 +165,25 @@ Four things that will bite you if you skip them:
   type erased in transit. `DomainRuleViolatedException` carries the rule identity in Axon's
   serialisable `details` payload, which is what survives — that is the only reason a rejected
   rule comes back as a 409 rather than a 500.
-- **`State` holds only what `decide` reads.** It is a projection built for one decision, not a
-  model of the room. Two slices folding the same event differently is correct, not duplication.
+- **`State` holds only what `decide` reads.** Here that is a single boolean — not a model of a
+  guest. It is a projection built for one decision, and two slices folding the same event
+  differently is correct, not duplication.
 - **For a boundary that is a single tag equal to the entity id**, the shorthand
-  `@EventSourcedEntity(tagKey = HotelTags.ROOM_ID)` replaces the criteria builder. Use the
+  `@EventSourcedEntity(tagKey = HotelTags.EMAIL)` replaces the criteria builder. Use the
   explicit builder as soon as more than one tag or a restricted event-type set is involved —
   and use `EventCriteria.either(...)` to combine several tag groups.
 
 ### 5. Registration
 
 ```java
-public final class RegisterRoomConfiguration {
+public final class RegisterConfiguration {
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
         var entity = EventSourcedEntityModule
-                .autodetected(RoomNumber.class, RegisterRoomCommandHandler.State.class);
+                .autodetected(EmailAddress.class, RegisterCommandHandler.State.class);
         var commandHandling = CommandHandlingModule
-                .named("RegisterRoom")
+                .named("Register")
                 .commandHandlers()
-                .autodetectedCommandHandlingComponent(c -> new RegisterRoomCommandHandler());
+                .autodetectedCommandHandlingComponent(c -> new RegisterCommandHandler());
         return configurer.registerEntity(entity).registerCommandHandlingModule(commandHandling);
     }
 }
@@ -192,40 +193,48 @@ Then add one line to `HotelDomainConfiguration`. That is the only existing file 
 
 ### 6. The test
 
-`RegisterRoomTest` is the template. In-memory event store, no Docker, milliseconds to run:
+`RegisterTest` is the template. In-memory event store, no Docker, milliseconds to run — and it
+transcribes the event model's given/when/then almost line for line:
 
 ```java
 fixture.given()
-       .event(new RoomRegistered(RoomId.random(), "101", RoomType.KING, 2))
+       .event(new Registered("Ada Lovelace", "ada@example.com"))
        .when()
-       .command(new RegisterRoom(RoomId.random(), "101", RoomType.SUITE, 4))
+       .command(new Register("Ada Lovelace", "ada@example.com"))
        .then()
-       .exceptionSatisfies(e -> assertThat(e).hasMessageContaining("already registered"));
+       .exceptionSatisfies(e -> assertThat(e)
+               .hasMessageContaining("A guest cannot be registered more than once"));
 ```
 
-Test through events and commands only, never against `State`. And **always write the negative
-case that proves the boundary is narrow enough** — that registering room `102` succeeds while
-`101` is taken. Without it, an over-wide boundary passes every test and only shows up as
-contention in production.
+Test through events and commands only, never against `State`, so changing how state is folded
+never breaks the test.
+
+**Always write the case that proves the boundary is narrow enough** — that registering a
+*different* email succeeds while the first is taken. Without it, an over-wide boundary passes
+every test you have and only shows up as contention in production.
 
 ---
 
 ## A read slice
 
-Five pieces in its own slice directory, `hotel-core/.../<slicename>/`, plus one adapter and
-one migration. `roominventory/` is the worked example.
+There is **no read slice in the tree yet** — `register` is write-only. The shape below is what
+to create; commit `b190217` has a complete worked one (`roominventory`) if a concrete example is
+easier to copy.
 
-1. **`RoomView`** — a record shaped for the query, freely denormalised.
-2. **`RoomViewRepository`** — the *port*. The domain says what it needs, not how.
-3. **`RoomInventoryProjection`** — `@EventHandler` methods writing through the port.
-4. **`FindAllRooms` / `FindRoomById`** — query records with nested `Result` types.
-5. **`RoomInventoryConfiguration`** — a `PooledStreamingEventProcessorModule` plus a
+Five pieces in its own slice directory, `hotel-core/.../<slicename>/`, plus one adapter and one
+migration. Taking a guest directory as the example:
+
+1. **`GuestView`** — a record shaped for the query, freely denormalised.
+2. **`GuestViewRepository`** — the *port*. The domain says what it needs, not how.
+3. **`GuestDirectoryProjection`** — `@EventHandler` methods writing through the port.
+4. **`FindAllGuests` / `FindGuestByEmail`** — query records with nested `Result` types.
+5. **`GuestDirectoryConfiguration`** — a `PooledStreamingEventProcessorModule` plus a
    `QueryHandlingModule`.
 
 Then, outside the domain:
 
-6. **`JdbcRoomViewRepository`** in `hotel-persistence`, in a package named for the same
-   slice, registered in `PersistenceConfiguration`.
+6. **`JdbcGuestViewRepository`** in `hotel-persistence`, in a package named for the same slice,
+   registered in `PersistenceConfiguration`.
 7. **A Flyway migration** in `hotel-persistence/src/main/resources/db/migration/`.
 
 Two rules:
@@ -238,10 +247,10 @@ Two rules:
 Choose the sequencing policy deliberately:
 
 ```java
-@SequencingPolicy(type = PropertySequencingPolicy.class, parameters = {"roomId"})
+@SequencingPolicy(type = PropertySequencingPolicy.class, parameters = {"email"})
 ```
 
-Events for one room stay ordered; different rooms project in parallel. `SequentialPolicy` is
+Events for one guest stay ordered; different guests project in parallel. `SequentialPolicy` is
 always correct but serialises the whole processor.
 
 ---
@@ -249,7 +258,7 @@ always correct but serialises the whole processor.
 ## An automation slice
 
 A stateless `@EventHandler` that reacts to an event by sending a command or calling a service —
-"when a guest checks in, schedule a housekeeping visit". Same registration shape as a
+"when a guest registers, send a welcome email". Same registration shape as a
 projection: its own `PooledStreamingEventProcessorModule` with its own tracking token, so a
 misbehaving automation cannot stall a read model.
 
@@ -258,9 +267,9 @@ misbehaving automation cannot stall a read model.
 ## Exposing it over HTTP
 
 In `hotel-api/src/main/java/com/hotel/api/<resource>/`. Note this is the one place grouped by
-HTTP *resource* rather than by slice: `/api/rooms` is a resource in REST's model, and splitting
-its handlers across two files to mirror the slices would fight the protocol rather than the
-domain. The domain-side independence is already secured in `hotel-core`.
+HTTP *resource* rather than by slice: `/api/registrations` is a resource in REST's model, and
+splitting a resource's handlers across files to mirror slices would fight the protocol rather
+than the domain. The domain-side independence is already secured in `hotel-core`.
 
 1. **DTOs** — separate records from the domain's commands and queries. The wire contract and
    the model must be free to evolve independently.

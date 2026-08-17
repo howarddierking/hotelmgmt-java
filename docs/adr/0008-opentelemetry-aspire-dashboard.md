@@ -5,12 +5,12 @@
 ## Context
 
 An event-sourced, CQRS system is harder to observe than a layered CRUD one, and for a specific
-reason: **a single user action is not a single call stack**. Registering a room becomes an HTTP
-request, a command dispatch, a consistency-boundary read, an append to Axon Server, and then —
-asynchronously, on other threads and with no caller waiting — a projection write and a Kafka
-publish.
+reason: **a single user action is not a single call stack**. Registering a guest becomes an HTTP
+request, a command dispatch, a consistency-boundary read and an append to Axon Server — and once
+read models and integration slices exist, a projection write and a Kafka publish happening
+asynchronously, on other threads, with no caller waiting.
 
-When a room fails to appear in the UI, the question "where did it go?" spans all of that. A
+When something fails to appear in the UI, the question "where did it go?" spans all of that. A
 log file per component cannot answer it.
 
 ## Decision

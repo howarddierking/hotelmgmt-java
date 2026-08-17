@@ -31,9 +31,9 @@ class EventNamingTest {
     private final AnnotationMessageTypeResolver resolver = new AnnotationMessageTypeResolver();
 
     @Test
-    void roomRegisteredIsStoredUnderItsPinnedName() {
-        assertThat(resolver.resolve(RoomRegistered.class))
-                .contains(new MessageType(new QualifiedName("hotel", "RoomRegistered")));
+    void registeredIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(Registered.class))
+                .contains(new MessageType(new QualifiedName("hotel", "Registered")));
     }
 
     /**
@@ -42,10 +42,10 @@ class EventNamingTest {
      */
     @Test
     void thePinnedConstantMatchesWhatIsActuallyStored() {
-        assertThat(resolver.resolve(RoomRegistered.class))
+        assertThat(resolver.resolve(Registered.class))
                 .get()
                 .extracting(MessageType::qualifiedName)
-                .isEqualTo(RoomRegistered.TYPE);
+                .isEqualTo(Registered.TYPE);
     }
 
     /**
@@ -54,8 +54,8 @@ class EventNamingTest {
      */
     @Test
     void theStoredNameIsIndependentOfTheJavaPackage() {
-        assertThat(RoomRegistered.TYPE.fullName())
-                .isEqualTo("hotel.RoomRegistered")
-                .isNotEqualTo(RoomRegistered.class.getName());
+        assertThat(Registered.TYPE.fullName())
+                .isEqualTo("hotel.Registered")
+                .isNotEqualTo(Registered.class.getName());
     }
 }

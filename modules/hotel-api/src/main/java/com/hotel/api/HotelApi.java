@@ -1,6 +1,6 @@
 package com.hotel.api;
 
-import com.hotel.api.room.RoomRoutes;
+import com.hotel.api.registration.RegistrationRoutes;
 import com.hotel.core.shared.DomainRuleViolatedException;
 import com.hotel.core.shared.RuleViolation;
 import io.javalin.Javalin;
@@ -74,7 +74,7 @@ public final class HotelApi implements AutoCloseable {
         routes.get("/health", ctx -> ctx.json(Map.of("status", "UP")));
 
         // One line per slice that has an HTTP surface.
-        new RoomRoutes(commandGateway, queryGateway).register(routes);
+        new RegistrationRoutes(commandGateway).register(routes);
     }
 
     /**

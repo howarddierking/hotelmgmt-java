@@ -36,10 +36,10 @@ that nothing else matching that boundary was written in the meantime.
 
 The boundary is therefore chosen per operation, not per entity.
 
-The reference slice demonstrates the smallest interesting case — see
-`RegisterRoomCommandHandler`. Registering a room must be globally unique on room number, a
-rule with no natural aggregate at all. The boundary is "events tagged with this room number",
-so two attempts to claim `101` contend, and claiming `101` and `102` never do.
+The `register` slice demonstrates the smallest interesting case — see
+`RegisterCommandHandler`. A guest account must be globally unique on email address, a rule with
+no natural aggregate at all. The boundary is "events tagged with this email", so two attempts on
+`ada@example.com` contend, while `ada@example.com` and `grace@example.com` never do.
 
 ## Consequences
 

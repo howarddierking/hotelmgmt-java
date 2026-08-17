@@ -39,7 +39,8 @@ hotel-app  ──▶ hotel-api          ──▶ hotel-core
 | `ui` | React SPA | the HTTP API only |
 
 The rule that matters: **`hotel-core` knows nothing about HTTP, Kafka or JDBC.** It declares
-ports (`RoomViewRepository`, `IntegrationEventPublisher`) and the composition root binds them.
+ports (`IntegrationEventPublisher`, and a repository port per read slice) and the composition
+root binds them.
 
 This is enforced by Gradle rather than by convention. Modules use `java-library` and
 distinguish `api` from `implementation`, so a transitive dependency cannot be used by accident
@@ -53,8 +54,7 @@ private.
 com.hotel.core.
   ├─ events/          facts — the one thing slices share
   ├─ shared/          tag keys, ids, the domain-rule exception base
-  ├─ registerroom/    a slice: command + handler + entity + criteria + config
-  ├─ roominventory/   a slice: projection + read model + port + queries + config
+  ├─ register/        a slice: command + handler + entity + criteria + config
   └─ …                one directory per slice, flat
 ```
 
@@ -70,10 +70,10 @@ Filing slices under an entity asserts an ownership relationship the model does n
 is aggregate thinking reappearing as a directory tree, and it makes the structure lie about
 how independent the slices actually are.
 
-The tell is where the boundary identity lives. `RoomNumber` — the entity id for the
-`registerroom` slice — sits *inside that slice*, because it is that decision's notion of
-identity and no one else's. A different room slice would be free to key on `RoomId`, or on a
-pair of tags, without negotiating.
+The tell is where the boundary identity lives. `EmailAddress` — the entity id for the
+`register` slice — sits *inside that slice*, because it is that decision's notion of
+identity and no one else's. A later slice about the same guest would be free to key on a
+reservation id, or on a pair of tags, without negotiating.
 
 **No `write/` `read/` `automation/` sub-layers either.** A slice containing a
 `@CommandHandler` is a write slice; one containing a projection is a read slice. The files
@@ -104,7 +104,7 @@ ceremony that bought nothing.
 - **A module per capability.** More isolation, but slices in a hotel share too many events for
   the build-file overhead to pay off at this size. Worth revisiting if `hotel-core` becomes
   unwieldy — though the unit to split out would be a set of slices, not an entity.
-- **Grouping slices under the entity they mostly concern** (`room/registerroom/`), as AxonIQ's
+- **Grouping slices under the entity they mostly concern** (`guest/register/`), as AxonIQ's
   university demo does. Rejected: it reads as familiar, but it reintroduces exactly the
   entity-centric decomposition DCB removes, and it forces a false choice for any slice whose
   boundary spans two entities — which, in a hotel, is most of the interesting ones.

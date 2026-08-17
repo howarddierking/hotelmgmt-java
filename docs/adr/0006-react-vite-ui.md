@@ -21,8 +21,8 @@ The separation is structural, not aspirational:
   independence, and it is a price worth paying: a generated client would couple the UI's build
   to the backend's, which is exactly what this decision is avoiding.
 
-Structure is by feature (`src/features/rooms/`), matching the vertical slices on the backend,
-so a change to one capability stays in one directory on both sides.
+Structure is by feature (`src/features/registration/`), named to match the backend slice, so a
+change stays in one directory on both sides.
 
 **Package manager: bun.** This machine has bun but no Node.js, and Vite runs under bun without
 modification. Nothing in the project depends on bun specifically — `npm install && npm run dev`
@@ -34,9 +34,9 @@ works identically for anyone with Node installed.
   deployable artifacts with genuinely different lifecycles.
 - DTO changes must be applied in two places. A contract test or generated OpenAPI client is
   the answer if that becomes a real source of bugs rather than a theoretical one.
-- The UI must handle eventual consistency honestly. A write returns once the event is
-  appended, but the read model catches up asynchronously — `RoomsPage` documents where that
-  shows and what the options are.
+- The UI must handle eventual consistency honestly once read models exist. A write returns once
+  the event is appended, but a projection catches up asynchronously; `RegistrationPage` notes
+  where that will show. Today the app is write-only, so the question has not yet arisen.
 - In development, Vite proxies `/api` to `localhost:7070`, so the browser sees one origin; the
   API's CORS configuration covers the case where it does not.
 

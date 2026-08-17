@@ -65,7 +65,8 @@ flowchart LR
 
 The direction never reverses. `hotel-core` depends on Axon and JSpecify and nothing else — no
 HTTP, no Kafka, no JDBC. It declares *ports* for what it needs from the outside
-(`RoomViewRepository`, `IntegrationEventPublisher`) and `hotel-app` binds them to adapters.
+(`IntegrationEventPublisher`, and a repository port per read slice) and `hotel-app` binds
+them to adapters.
 
 This is enforced by Gradle's `java-library` plugin, not by convention: a module that leaks an
 `implementation` dependency into its public signatures fails the build.
@@ -88,31 +89,26 @@ This is enforced by Gradle's `java-library` plugin, not by convention: a module 
 ```
 com.hotel.core
 ├── events/                         facts — the one thing slices share
-│   └── RoomRegistered.java
+│   └── Registered.java             @Event pins the name it is stored under
 ├── shared/                         cross-cutting domain vocabulary
 │   ├── HotelTags.java              every event tag key, in one place
-│   ├── RoomId.java, RoomType.java  typed identifiers and enums
-│   └── DomainRuleViolatedException base type for "the business said no"
-├── registerroom/                   ← a slice
-│   ├── RegisterRoom.java              the command
-│   ├── RegisterRoomCommandHandler     handler + @EventSourcedEntity + criteria
-│   ├── RoomNumber.java                the boundary's identity
-│   ├── RoomNumberAlreadyRegistered    the rule it can refuse with
-│   └── RegisterRoomConfiguration      registers itself
-├── roominventory/                  ← a slice
-│   ├── RoomInventoryProjection.java   builds the read model
-│   ├── RoomView / RoomViewRepository  the model and its port
-│   ├── FindAllRooms / FindRoomById    queries + RoomQueryHandler
-│   └── RoomInventoryConfiguration     registers itself
+│   ├── DomainRuleViolatedException base type for "the business said no"
+│   └── RuleViolation.java          what survives the trip back across the command bus
+├── register/                       ← a slice
+│   ├── Register.java                  the command
+│   ├── RegisterCommandHandler         handler + @EventSourcedEntity + criteria
+│   ├── EmailAddress.java              the boundary's identity
+│   ├── GuestAlreadyRegistered         the rule it can refuse with
+│   └── RegisterConfiguration          registers itself
 └── HotelDomainConfiguration        one line per slice, flat
 ```
 
 **There is deliberately no grouping by entity or capability.** Under DCB a slice is not "part
-of" a Room: it selects whatever consistency boundary its own decision needs, and different
-slices in the same system legitimately draw different boundaries over the same events. Filing
-slices under an entity would assert an ownership relationship the model does not have — it is
-aggregate thinking reappearing as a directory tree. Note that `RoomNumber`, the boundary
-identity for `registerroom`, lives *inside that slice*, because it is that decision's notion of
+of" a Guest or a Room: it selects whatever consistency boundary its own decision needs, and
+different slices in the same system legitimately draw different boundaries over the same events.
+Filing slices under an entity would assert an ownership relationship the model does not have —
+it is aggregate thinking reappearing as a directory tree. Note that `EmailAddress`, the boundary
+identity for `register`, lives *inside that slice*, because it is that decision's notion of
 identity and nothing else's.
 
 Nesting `write/` and `read/` inside that was a second layer of ceremony: a slice containing a
@@ -141,22 +137,22 @@ Mechanically, three annotations:
 | `@EventSourcedEntity` | The handler's nested `State` | Marks state rebuilt from events |
 | `@EventCriteriaBuilder` | A static method on `State` | Declares *which* tagged events form the boundary |
 
-The reference slice (`RegisterRoomCommandHandler`) shows the smallest useful case — enforcing
-that a room number is unique across the whole hotel, a rule with no natural aggregate:
+The `register` slice shows the smallest useful case — enforcing that an email address is
+registered at most once across the whole hotel, a rule with no natural aggregate:
 
 ```java
 @EventCriteriaBuilder
-private static EventCriteria resolveCriteria(RoomNumber roomNumber) {
+private static EventCriteria resolveCriteria(EmailAddress email) {
     return EventCriteria
-            .havingTags(Tag.of(HotelTags.ROOM_NUMBER, roomNumber.value()))
-            .andBeingOneOfTypes(RoomRegistered.TYPE);
+            .havingTags(Tag.of(HotelTags.EMAIL, email.value()))
+            .andBeingOneOfTypes(Registered.TYPE);
 }
 ```
 
 Axon sources only events matching that criteria, folds them into `State`, runs the decision,
 and appends the new event **under a condition asserting nothing else matched that boundary
-meanwhile**. So two attempts to claim room `101` contend and one loses; claiming `101` and
-`102` never contend at all.
+meanwhile**. So two concurrent attempts to register `ada@example.com` contend and one loses,
+while registering `ada@example.com` and `grace@example.com` never contend at all.
 
 ### The rules that matter
 
@@ -184,38 +180,37 @@ sequenceDiagram
     participant UI as React SPA
     participant API as hotel-api
     participant CB as CommandBus
-    participant H as RegisterRoomCommandHandler
+    participant H as RegisterCommandHandler
     participant ES as Axon Server
-    participant P as RoomInventoryProjection
-    participant PG as PostgreSQL
-    participant K as Redpanda
 
-    UI->>API: POST /api/rooms
-    API->>CB: RegisterRoom command
+    UI->>API: POST /api/registrations
+    API->>CB: Register command
     CB->>H: handle(command, @InjectEntity State)
     H->>ES: source events matching the DCB criteria
-    ES-->>H: matching events (possibly none)
+    ES-->>H: matching events (usually none)
     Note over H: decide() — pure business rules
-    H->>ES: append RoomRegistered<br/>+ condition on the same boundary
+    H->>ES: append Registered<br/>+ condition on the same boundary
     ES-->>API: success
     API-->>UI: 201 Created
-
-    Note over ES,K: asynchronous, own tracking tokens
-    ES-->>P: RoomRegistered
-    P->>PG: upsert room_view
-    ES-->>K: RoomRegistered → RoomRegisteredV1 on hotel.rooms.v1
 ```
 
-Steps 1–9 are synchronous; the write returns as soon as the event is durable. Everything after
-is asynchronous and independently tracked.
+Every step above is synchronous: the write returns once the event is durable.
 
-**Three consequences worth internalising:**
+**A read slice adds an asynchronous tail.** Its projection subscribes to the event stream on
+its own tracking token and writes to PostgreSQL some milliseconds later; an integration slice
+does the same onto Kafka. Neither exists yet — the `register` slice is write-only — but the
+moment one is added, two consequences follow:
 
-- **Reads are eventually consistent.** The projection catches up milliseconds later. The UI has
-  to be honest about that rather than pretend otherwise.
-- **If the append's condition fails**, Axon retries or surfaces a conflict. A rejected domain
+- **Reads become eventually consistent.** Re-reading immediately after a write is not
+  guaranteed to show it. The UI has to be honest about that rather than paper over it.
+- **A stalled projection stops read models updating but never blocks writes**, because it has
+  its own token and its own processor.
+
+**Two things are already true of the write path:**
+
+- **If the append's condition fails**, Axon retries or surfaces a conflict. A refused domain
   rule surfaces as a `DomainRuleViolatedException`, which `hotel-api` maps to **409 Conflict**
-  with a stable machine-readable `code`.
+  with a stable machine-readable `code` — `guest.already-registered` for the rule above.
 - **The command bus is a process boundary, even locally.** Steps 2–4 go through Axon Server, so
   a handler's exception comes back with its Java type erased. The rule identity travels in
   Axon's serialisable exception `details` payload instead — which is why
@@ -226,36 +221,29 @@ is asynchronous and independently tracked.
 
 ## 6. Integration with the outside world
 
-```mermaid
-flowchart LR
-    subgraph out["Outbound"]
-        de["Domain event<br/><small>RoomRegistered</small>"]
-        tr["Translator<br/><small>own processor + token</small>"]
-        ct["Contract<br/><small>RoomRegisteredV1</small>"]
-        t1{{"hotel.rooms.v1"}}
-        de --> tr --> ct --> t1
-    end
-    subgraph in["Inbound"]
-        t2{{"pms.room-registrations.v1"}}
-        cons["Consumer"]
-        cmd["Command<br/><small>RegisterRoom</small>"]
-        dom["Domain<br/><small>may refuse</small>"]
-        t2 --> cons --> cmd --> dom
-    end
-```
+`hotel-integration` is an anti-corruption layer in both directions. **Nothing is wired to it
+today** — the publisher and its Kafka connection are live, but no event in the current model has
+been chosen for export.
 
-`hotel-integration` is an anti-corruption layer in both directions:
+That is a decision rather than an omission. Every event published becomes a contract other
+systems depend on and is expensive to withdraw, so events go on a topic when something outside
+genuinely needs them. Guest name and email are also personal data, which is worth putting on a
+broker deliberately rather than by default.
+
+When slices are added, the rules are:
 
 - **Domain events are never published as-is.** They are translated into versioned contracts in
   `contracts/`, so the model stays free to change without breaking external consumers.
 - **External messages become commands, never events.** Nothing from outside is written directly
   into the event store; the domain always gets to say no.
-- **Topics are versioned by name** (`hotel.rooms.v1`). A breaking change means a new topic
-  alongside the old one.
+- **Topics are versioned in the name** (`hotel.something.v1`). A breaking change means a new
+  topic alongside the old one.
+- **Idempotency comes from the domain, not the transport.** Kafka is at-least-once, so
+  duplicates are certain. A repeated command that trips its own DCB rule is already idempotent —
+  no deduplication table required.
 
-**Idempotency comes from the domain, not the transport.** Kafka is at-least-once, so duplicates
-are certain. A repeated `RegisterRoom` is refused by its DCB uniqueness rule; the consumer
-treats that refusal as "already applied" and commits the offset. No deduplication table.
+Commit `b190217` has both directions fully worked through, if a concrete example is easier to
+copy than this description.
 
 ---
 
@@ -295,11 +283,14 @@ buses, event store and processors automatically. See
 | Store | Holds | If you delete it |
 |---|---|---|
 | **Axon Server** | Events | **The source of truth is gone.** Unrecoverable. |
-| **PostgreSQL** | Read models, tracking tokens | Rebuilt by replaying the event store. |
+| **PostgreSQL** | Tracking tokens, and read models once slices add them | Rebuilt by replaying the event store. |
 | **Redpanda** | Integration messages in flight | Republished by resetting the outbound token. |
 
 Postgres is a cache with SQL access. Axon Server is the system of record. Back them up
 accordingly.
+
+There is one read model today: none. The `register` slice is write-only, so PostgreSQL currently
+holds only Axon's tracking-token table.
 
 ---
 

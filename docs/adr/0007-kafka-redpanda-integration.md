@@ -28,23 +28,28 @@ without a code change.
 
 `hotel-integration` is an **anti-corruption layer** in both directions:
 
-- **Outbound.** A dedicated streaming event processor (`Integration_Outbound_Rooms`) translates
+- **Outbound.** A dedicated streaming event processor per slice translates
   selected domain events into versioned contracts in `contracts/` and publishes them. Its own
   tracking token means the outside world can lag, be replayed, or be switched off without
   touching the read models.
 - **Inbound.** External messages become **commands**, never events. The domain remains free to
   refuse them. Nothing from outside is ever written directly into the event store.
 
-Topics are versioned in their names (`hotel.rooms.v1`). A breaking change means a new topic
+Topics are versioned in their names (`hotel.something.v1`). A breaking change means a new topic
 published alongside the old one, not an in-place change to a topic others already read.
+
+**Nothing is wired to this today.** The publisher and its Kafka connection are live, but no
+event in the current model has been chosen for export — deliberately, since every published
+event becomes a contract that is expensive to withdraw, and guest name and email are personal
+data. Commit `b190217` has both directions worked through as a reference.
 
 ## Consequences
 
 - **Delivery is at-least-once in both directions.** Consumers of the outbound topics must
   tolerate duplicates, and so must this application's inbound consumer.
-- **Inbound idempotency comes from the domain, not the transport.** A repeated `RegisterRoom`
-  is refused by its DCB uniqueness rule; the consumer treats that refusal as "already applied"
-  and commits the offset. This is deliberate — designing commands to be safely replayable is
+- **Inbound idempotency comes from the domain, not the transport.** A repeated command that
+  trips its own DCB rule — `Register` on an address already taken, say — is refused; the consumer
+  treats that refusal as "already applied" and commits the offset. This is deliberate — designing commands to be safely replayable is
   cheaper and more reliable than a deduplication table, and
   [ADR-0002](0002-dynamic-consistency-boundaries.md) already provides the mechanism.
 - **Publishing is synchronous within the event handler.** A failed send throws, the token is

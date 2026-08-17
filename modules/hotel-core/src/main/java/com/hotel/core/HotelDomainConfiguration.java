@@ -1,7 +1,6 @@
 package com.hotel.core;
 
-import com.hotel.core.registerroom.RegisterRoomConfiguration;
-import com.hotel.core.roominventory.RoomInventoryConfiguration;
+import com.hotel.core.register.RegisterConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 
 /**
@@ -19,8 +18,7 @@ import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 public final class HotelDomainConfiguration {
 
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
-        configurer = RegisterRoomConfiguration.configure(configurer);
-        configurer = RoomInventoryConfiguration.configure(configurer);
+        configurer = RegisterConfiguration.configure(configurer);
         return configurer;
     }
 

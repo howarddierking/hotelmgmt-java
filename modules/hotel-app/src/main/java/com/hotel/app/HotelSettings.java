@@ -46,9 +46,7 @@ public record HotelSettings(
                         splitCsv(value(file, "api.allowed-origins", "API_ALLOWED_ORIGINS", "http://localhost:5173"))
                 ),
                 new IntegrationSettings(
-                        value(file, "kafka.bootstrap-servers", "KAFKA_BOOTSTRAP_SERVERS", "localhost:19092"),
-                        value(file, "kafka.consumer-group", "KAFKA_CONSUMER_GROUP", "hotel-app"),
-                        Boolean.parseBoolean(value(file, "kafka.inbound-enabled", "KAFKA_INBOUND_ENABLED", "true"))
+                        value(file, "kafka.bootstrap-servers", "KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
                 )
         );
     }

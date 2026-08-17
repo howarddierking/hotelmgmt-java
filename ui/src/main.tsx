@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { RoomsPage } from './features/rooms/RoomsPage'
+import { RegistrationPage } from './features/registration/RegistrationPage'
 import './styles.css'
 
 const container = document.getElementById('root')
@@ -10,6 +10,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <RoomsPage />
+    <RegistrationPage />
   </StrictMode>,
 )

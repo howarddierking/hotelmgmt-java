@@ -2,21 +2,38 @@ package com.hotel.integration;
 
 import com.hotel.integration.outbound.IntegrationEventPublisher;
 import com.hotel.integration.outbound.KafkaIntegrationEventPublisher;
-import com.hotel.integration.outbound.RoomIntegrationEventTranslator;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
-import org.axonframework.messaging.eventhandling.configuration.EventProcessorModule;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Registers the outbound integration pipeline.
+ * Registers the Kafka publisher. <strong>No slices are wired to it yet.</strong>
  *
- * <p>The inbound consumer is not registered here: it is not driven by the event store, so
- * the composition root starts and stops it directly.
+ * <p>The machinery is here and working; nothing in the current event model has been chosen for
+ * export. That restraint is deliberate: every event published becomes a contract other systems
+ * depend on and is expensive to withdraw, so events go on a topic when something outside
+ * genuinely needs them, not because they exist. Guest name and email are also personal data,
+ * which is a decision to take on purpose rather than by default.
+ *
+ * <h2>Adding an outbound slice</h2>
+ * <ol>
+ *   <li>Add a versioned contract record in {@code contracts/}, distinct from the domain event
+ *       even when the fields currently match.</li>
+ *   <li>Add a translator with {@code @EventHandler} methods that map the domain event to it and
+ *       publish through {@link IntegrationEventPublisher}.</li>
+ *   <li>Register it here on its own {@code PooledStreamingEventProcessorModule}, so it gets its
+ *       own tracking token and can lag or replay without affecting read models.</li>
+ * </ol>
+ *
+ * <h2>Adding an inbound slice</h2>
+ * <p>Consume the topic, translate to a <em>command</em> — never straight to an event — and let
+ * the domain refuse it. Kafka delivers at-least-once, so make the command safe to replay: a
+ * repeated command that trips its own DCB rule is already idempotent, and that is cheaper and
+ * more reliable than a deduplication table.
+ *
+ * <p>Commit {@code b190217} has both directions fully worked through, if a concrete example is
+ * easier to copy than this description.
  */
 public final class IntegrationConfiguration {
-
-    /** Its own processor, therefore its own tracking token — see the class javadoc on the translator. */
-    public static final String OUTBOUND_PROCESSOR_NAME = "Integration_Outbound_Rooms";
 
     public static EventSourcingConfigurer configure(
             EventSourcingConfigurer configurer,
@@ -25,22 +42,8 @@ public final class IntegrationConfiguration {
     ) {
         var publisher = new KafkaIntegrationEventPublisher(settings.bootstrapServers(), jsonMapper);
 
-        var outboundProcessor = EventProcessorModule
-                .pooledStreaming(OUTBOUND_PROCESSOR_NAME)
-                .eventHandlingComponents(components -> components.autodetected(
-                        "RoomIntegrationEventTranslator",
-                        cfg -> new RoomIntegrationEventTranslator(cfg.getComponent(IntegrationEventPublisher.class))
-                ))
-                .notCustomized();
-
-        return configurer
-                .componentRegistry(registry -> registry
-                        .registerComponent(IntegrationEventPublisher.class, cfg -> publisher))
-                .messaging(messaging -> messaging.eventProcessing(
-                        eventProcessing -> eventProcessing.pooledStreaming(
-                                ps -> ps.processor(outboundProcessor)
-                        )
-                ));
+        return configurer.componentRegistry(registry -> registry
+                .registerComponent(IntegrationEventPublisher.class, cfg -> publisher));
     }
 
     private IntegrationConfiguration() {

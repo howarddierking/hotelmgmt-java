@@ -30,10 +30,13 @@ Two details worth stating explicitly:
 framework actually issues against it — including subtleties like identifier case folding. Flyway
 manages only tables this project owns.
 
-**Read models are ports, not dependencies.** `hotel-core` declares interfaces
-(`RoomViewRepository`); the JDBC implementations live in `hotel-persistence` and are bound in
-the composition root. The domain has no idea Postgres exists, which is why slice tests need no
+**Read models are ports, not dependencies.** `hotel-core` declares one repository interface per
+read slice; the JDBC implementations live in `hotel-persistence` and are bound in the
+composition root. The domain has no idea Postgres exists, which is why slice tests need no
 database.
+
+There are no read models yet — the `register` slice is write-only — so this database currently
+holds only Axon's tracking-token table. The machinery is wired and waiting for the first one.
 
 **We supply the JDBC transaction manager ourselves.** `JdbcTokenStore` refuses to run without a
 `ConnectionExecutor` on the processing context, and Axon 5's Apache-2.0 core ships a

@@ -4,7 +4,6 @@ import com.hotel.api.HotelApi;
 import com.hotel.app.observability.OpenTelemetrySpanFactory;
 import com.hotel.core.HotelDomainConfiguration;
 import com.hotel.integration.IntegrationConfiguration;
-import com.hotel.integration.inbound.InboundIntegrationConsumer;
 import com.hotel.persistence.PersistenceConfiguration;
 import io.axoniq.framework.axonserver.connector.api.AxonServerConfiguration;
 import org.axonframework.common.configuration.AxonConfiguration;
@@ -41,7 +40,6 @@ public final class HotelApplication {
 
     private AxonConfiguration axonConfiguration;
     private HotelApi api;
-    private InboundIntegrationConsumer inboundConsumer;
 
     public HotelApplication(HotelSettings settings) {
         this.settings = settings;
@@ -61,11 +59,6 @@ public final class HotelApplication {
 
         api = new HotelApi(settings.api(), commandGateway, queryGateway);
         logger.info("HTTP API listening on port {}", api.start());
-
-        if (settings.integration().inboundEnabled()) {
-            inboundConsumer = new InboundIntegrationConsumer(settings.integration(), commandGateway, jsonMapper);
-            inboundConsumer.start();
-        }
 
         logger.info("Hotel application started");
     }
@@ -121,11 +114,6 @@ public final class HotelApplication {
 
     public void stop() {
         // Reverse of startup: stop accepting new work before tearing down what processes it.
-        closeQuietly("inbound consumer", () -> {
-            if (inboundConsumer != null) {
-                inboundConsumer.close();
-            }
-        });
         closeQuietly("HTTP API", () -> {
             if (api != null) {
                 api.close();

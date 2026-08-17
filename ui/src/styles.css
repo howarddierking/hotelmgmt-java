@@ -6,6 +6,7 @@
   --muted: #8b93a3;
   --accent: #6aa1ff;
   --error: #ff7b72;
+  --success: #5ddc9a;
 
   color-scheme: dark;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -135,6 +136,12 @@ tr:last-child td {
 
 .error {
   color: var(--error);
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+}
+
+.success {
+  color: var(--success);
   margin: 1rem 0 0;
   font-size: 0.9rem;
 }

@@ -4,8 +4,8 @@
 
 ## Context
 
-A hotel's business is a sequence of things that happened: a room was registered, a
-reservation was made, a guest checked in, a charge was posted, a folio was settled. Much of
+A hotel's business is a sequence of things that happened: a guest registered, a reservation was
+made, a guest checked in, a charge was posted, a folio was settled. Much of
 the operational value — occupancy history, revenue analysis, dispute resolution, audit —
 depends on knowing not just the current state but how it was reached and when.
 

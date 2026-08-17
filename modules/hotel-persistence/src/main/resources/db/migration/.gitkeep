@@ -1,0 +1,4 @@
+Read-model migrations live here, one per read slice that needs storage.
+There are none yet. Axon's tracking-token table is created by Axon at startup
+(CREATE TABLE IF NOT EXISTS) and is deliberately not managed by Flyway, so its
+DDL can never drift from the SQL the framework issues against it.

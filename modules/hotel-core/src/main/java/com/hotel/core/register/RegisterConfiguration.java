@@ -1,4 +1,4 @@
-package com.hotel.core.registerroom;
+package com.hotel.core.register;
 
 import org.axonframework.eventsourcing.configuration.EventSourcedEntityModule;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
@@ -8,22 +8,22 @@ import org.axonframework.messaging.commandhandling.configuration.CommandHandling
  * Every slice registers itself. Nothing outside the slice needs to know its internals —
  * {@link com.hotel.core.HotelDomainConfiguration} just calls {@link #configure}.
  */
-public final class RegisterRoomConfiguration {
+public final class RegisterConfiguration {
 
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
         var entity = EventSourcedEntityModule
-                .autodetected(RoomNumber.class, RegisterRoomCommandHandler.State.class);
+                .autodetected(EmailAddress.class, RegisterCommandHandler.State.class);
 
         var commandHandling = CommandHandlingModule
-                .named("RegisterRoom")
+                .named("Register")
                 .commandHandlers()
-                .autodetectedCommandHandlingComponent(c -> new RegisterRoomCommandHandler());
+                .autodetectedCommandHandlingComponent(c -> new RegisterCommandHandler());
 
         return configurer
                 .registerEntity(entity)
                 .registerCommandHandlingModule(commandHandling);
     }
 
-    private RegisterRoomConfiguration() {
+    private RegisterConfiguration() {
     }
 }

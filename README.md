@@ -3,9 +3,9 @@
 An event-sourced hotel management system built on **Axon Framework 5** with **Dynamic
 Consistency Boundaries**.
 
-This repository currently contains the architectural scaffolding plus one complete reference
-slice (*register a room*) that exercises every layer end to end. Features are added by
-following [docs/adding-a-slice.md](docs/adding-a-slice.md).
+This repository contains the architectural scaffolding plus the first slice of the event model,
+`register` — creating a guest account, at most one per email address. Further slices are added
+by following [docs/adding-a-slice.md](docs/adding-a-slice.md).
 
 ---
 
@@ -30,15 +30,14 @@ cd ui && bun install && bun run dev
 Then:
 
 ```bash
-curl -X POST localhost:7070/api/rooms \
+curl -X POST localhost:7070/api/registrations \
   -H 'Content-Type: application/json' \
-  -d '{"roomNumber":"101","roomType":"KING","capacity":2}'
-
-curl localhost:7070/api/rooms
+  -d '{"name":"Ada Lovelace","email":"ada@example.com"}'
 ```
 
-Posting `101` a second time returns **409 Conflict** — that is the Dynamic Consistency
-Boundary rejecting a duplicate room number, with no aggregate and no lock on any other room.
+Posting the same email a second time returns **409 Conflict** with
+`"code":"guest.already-registered"` — that is the Dynamic Consistency Boundary refusing a
+duplicate, with no aggregate involved and no contention with any other address.
 
 ### What is running where
 
@@ -48,7 +47,7 @@ Boundary rejecting a duplicate room number, with no aggregate and no lock on any
 | API | <http://localhost:7070> | Javalin |
 | Aspire Dashboard | <http://localhost:18888> | traces, metrics, logs |
 | Axon Server | <http://localhost:8024> | event store dashboard |
-| Redpanda Console | <http://localhost:8085> | browse integration topics |
+| Redpanda Console | <http://localhost:8085> | browse integration topics (none published yet) |
 | PostgreSQL | `localhost:5432` | `hotel` / `hotel` / `hotel` |
 
 ---
