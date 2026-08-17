@@ -1,6 +1,6 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomId;
 
 import java.util.List;
 import java.util.Optional;

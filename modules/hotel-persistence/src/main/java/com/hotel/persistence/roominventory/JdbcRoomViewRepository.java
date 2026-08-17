@@ -1,9 +1,9 @@
-package com.hotel.persistence.room;
+package com.hotel.persistence.roominventory;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.room.read.rooms.RoomView;
-import com.hotel.core.room.read.rooms.RoomViewRepository;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.roominventory.RoomView;
+import com.hotel.core.roominventory.RoomViewRepository;
+import com.hotel.core.shared.RoomId;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

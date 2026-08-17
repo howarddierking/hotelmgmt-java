@@ -1,4 +1,4 @@
-package com.hotel.core.room;
+package com.hotel.core.shared;
 
 public enum RoomType {
     SINGLE,

@@ -1,8 +1,8 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.room.events.RoomRegistered;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.events.RoomRegistered;
+import com.hotel.core.shared.RoomId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -14,15 +14,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>A projection is a plain object with a port, so it needs no fixture and no database: feed
  * it events, assert on the repository.
  */
-class RoomsProjectionTest {
+class RoomInventoryProjectionTest {
 
     private InMemoryRoomViewRepository repository;
-    private RoomsProjection projection;
+    private RoomInventoryProjection projection;
 
     @BeforeEach
     void setUp() {
         repository = new InMemoryRoomViewRepository();
-        projection = new RoomsProjection(repository);
+        projection = new RoomInventoryProjection(repository);
     }
 
     @Test

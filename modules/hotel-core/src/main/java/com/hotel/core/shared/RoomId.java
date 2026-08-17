@@ -1,4 +1,4 @@
-package com.hotel.core.shared.ids;
+package com.hotel.core.shared;
 
 import java.util.UUID;
 

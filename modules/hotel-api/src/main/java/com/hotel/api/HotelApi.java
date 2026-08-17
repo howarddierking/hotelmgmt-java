@@ -73,7 +73,7 @@ public final class HotelApi implements AutoCloseable {
     private void registerRoutes(RoutesConfig routes) {
         routes.get("/health", ctx -> ctx.json(Map.of("status", "UP")));
 
-        // One line per capability.
+        // One line per slice that has an HTTP surface.
         new RoomRoutes(commandGateway, queryGateway).register(routes);
     }
 

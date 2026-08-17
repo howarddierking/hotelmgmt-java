@@ -1,6 +1,6 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
-import com.hotel.core.room.events.RoomRegistered;
+import com.hotel.core.events.RoomRegistered;
 import com.hotel.core.shared.HotelTags;
 import org.axonframework.eventsourcing.annotation.EventCriteriaBuilder;
 import org.axonframework.eventsourcing.annotation.EventSourcedEntity;
@@ -90,9 +90,12 @@ class RegisterRoomCommandHandler {
          */
         @EventCriteriaBuilder
         private static EventCriteria resolveCriteria(RoomNumber roomNumber) {
+            // RoomRegistered.TYPE, not RoomRegistered.class.getName(): the criteria must match
+            // the name events were *stored* under. Deriving it from the class ties the event
+            // store to the Java package, so moving the class silently empties this boundary.
             return EventCriteria
                     .havingTags(Tag.of(HotelTags.ROOM_NUMBER, roomNumber.value()))
-                    .andBeingOneOfTypes(RoomRegistered.class.getName());
+                    .andBeingOneOfTypes(RoomRegistered.TYPE);
         }
     }
 }

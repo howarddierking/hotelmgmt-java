@@ -1,0 +1,61 @@
+package com.hotel.core.events;
+
+import org.axonframework.messaging.core.MessageType;
+import org.axonframework.messaging.core.QualifiedName;
+import org.axonframework.messaging.core.annotation.AnnotationMessageTypeResolver;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Pins the names events are stored under.
+ *
+ * <p>This test exists because of a failure that is invisible without it. Axon's default
+ * resolver derives an event's stored type from its fully qualified class name, so moving an
+ * event to a different package changes the name new events are written under while leaving the
+ * old ones as they were. {@code EventCriteria} then matches neither reliably, the consistency
+ * boundary comes back empty, and the decision still runs — blind. A uniqueness rule simply
+ * starts saying yes. Nothing throws, no test fails, and the corruption is already durable in
+ * the event store by the time anyone notices.
+ *
+ * <p>That is not hypothetical: it happened in this repository when the slices were flattened
+ * out of their original {@code room/} grouping, and the duplicate it let through is what
+ * prompted both the {@code @Event} annotations and this test.
+ *
+ * <p>So: <strong>add a case here for every event.</strong> These strings are the event store's
+ * contract. Changing one is a migration, and this test failing is the correct and only warning
+ * you will get.
+ */
+class EventNamingTest {
+
+    private final AnnotationMessageTypeResolver resolver = new AnnotationMessageTypeResolver();
+
+    @Test
+    void roomRegisteredIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(RoomRegistered.class))
+                .contains(new MessageType(new QualifiedName("hotel", "RoomRegistered")));
+    }
+
+    /**
+     * The constant the criteria builders reference must be the same name the resolver reports,
+     * or commands would query for a type that is never written.
+     */
+    @Test
+    void thePinnedConstantMatchesWhatIsActuallyStored() {
+        assertThat(resolver.resolve(RoomRegistered.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(RoomRegistered.TYPE);
+    }
+
+    /**
+     * Guards the actual regression: the stored name must not track the Java package. If this
+     * fails, someone moved the event and dropped its annotation.
+     */
+    @Test
+    void theStoredNameIsIndependentOfTheJavaPackage() {
+        assertThat(RoomRegistered.TYPE.fullName())
+                .isEqualTo("hotel.RoomRegistered")
+                .isNotEqualTo(RoomRegistered.class.getName());
+    }
+}

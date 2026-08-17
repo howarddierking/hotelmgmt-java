@@ -10,6 +10,8 @@ import io.axoniq.framework.axonserver.connector.api.AxonServerConfiguration;
 import org.axonframework.common.configuration.AxonConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import org.axonframework.messaging.commandhandling.gateway.CommandGateway;
+import org.axonframework.messaging.core.MessageTypeResolver;
+import org.axonframework.messaging.core.annotation.AnnotationMessageTypeResolver;
 import org.axonframework.messaging.queryhandling.gateway.QueryGateway;
 import org.axonframework.messaging.tracing.SpanFactory;
 import org.slf4j.Logger;
@@ -84,6 +86,17 @@ public final class HotelApplication {
                     axonServer.setContext(settings.axonServer().context());
                     return axonServer;
                 }
+        ));
+
+        // --- Message naming --------------------------------------------------------------
+        // Honours @Message on payloads, so an event's stored type name is pinned by annotation
+        // instead of being derived from its Java class name. Without this, the fully qualified
+        // class name of every event becomes part of the event store's permanent contract and
+        // moving a class between packages silently breaks EventCriteria matching against
+        // already-written events. Falls back to class-based naming for anything unannotated.
+        configurer.componentRegistry(registry -> registry.registerComponent(
+                MessageTypeResolver.class,
+                config -> new AnnotationMessageTypeResolver()
         ));
 
         // --- Tracing: registering a SpanFactory is the entire opt-in ---------------------

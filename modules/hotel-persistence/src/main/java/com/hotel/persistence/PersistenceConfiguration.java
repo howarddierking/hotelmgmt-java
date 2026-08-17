@@ -1,7 +1,7 @@
 package com.hotel.persistence;
 
-import com.hotel.core.room.read.rooms.RoomViewRepository;
-import com.hotel.persistence.room.JdbcRoomViewRepository;
+import com.hotel.core.roominventory.RoomViewRepository;
+import com.hotel.persistence.roominventory.JdbcRoomViewRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.axonframework.conversion.GeneralConverter;
@@ -62,7 +62,7 @@ public final class PersistenceConfiguration {
                     return tokenStore;
                 })
 
-                // Read-model adapters. One line per capability.
+                // Read-model adapters, one per read slice that needs storage.
                 .registerComponent(RoomViewRepository.class, cfg -> new JdbcRoomViewRepository(dataSource))
         );
     }

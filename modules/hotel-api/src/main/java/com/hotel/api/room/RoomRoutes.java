@@ -1,10 +1,10 @@
 package com.hotel.api.room;
 
 import com.hotel.api.BadRequestException;
-import com.hotel.core.room.read.rooms.FindAllRooms;
-import com.hotel.core.room.read.rooms.FindRoomById;
-import com.hotel.core.room.write.registerroom.RegisterRoom;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.roominventory.FindAllRooms;
+import com.hotel.core.roominventory.FindRoomById;
+import com.hotel.core.registerroom.RegisterRoom;
+import com.hotel.core.shared.RoomId;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.HttpStatus;
 import io.javalin.http.NotFoundResponse;
@@ -12,8 +12,7 @@ import org.axonframework.messaging.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.queryhandling.gateway.QueryGateway;
 
 /**
- * HTTP surface for the "rooms" capability — the delivery-side counterpart of the reference
- * slice. Handlers stay this thin on purpose: validate input, translate, dispatch, translate
+ * HTTP surface for the room slices — the delivery-side counterpart of the reference slice. Handlers stay this thin on purpose: validate input, translate, dispatch, translate
  * back. Any business rule that appears here is a rule the domain has lost.
  */
 public final class RoomRoutes {

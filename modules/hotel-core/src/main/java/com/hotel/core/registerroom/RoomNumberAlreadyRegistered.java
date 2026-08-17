@@ -1,4 +1,4 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
 import com.hotel.core.shared.DomainRuleViolatedException;
 

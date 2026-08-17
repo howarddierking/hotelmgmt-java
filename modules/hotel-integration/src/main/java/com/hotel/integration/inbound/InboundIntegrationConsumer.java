@@ -1,9 +1,9 @@
 package com.hotel.integration.inbound;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.room.write.registerroom.RegisterRoom;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.registerroom.RegisterRoom;
 import com.hotel.core.shared.DomainRuleViolatedException;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomId;
 import com.hotel.integration.IntegrationSettings;
 import com.hotel.integration.contracts.IntegrationTopics;
 import com.hotel.integration.contracts.RegisterRoomRequestedV1;

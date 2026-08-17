@@ -1,7 +1,7 @@
 package com.hotel.api.room;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.room.read.rooms.RoomView;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.roominventory.RoomView;
 
 import java.util.List;
 

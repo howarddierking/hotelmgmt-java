@@ -1,4 +1,4 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
 import org.axonframework.eventsourcing.configuration.EventSourcedEntityModule;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
@@ -6,7 +6,7 @@ import org.axonframework.messaging.commandhandling.configuration.CommandHandling
 
 /**
  * Every slice registers itself. Nothing outside the slice needs to know its internals —
- * the capability module just calls {@link #configure}.
+ * {@link com.hotel.core.HotelDomainConfiguration} just calls {@link #configure}.
  */
 public final class RegisterRoomConfiguration {
 

@@ -1,4 +1,4 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
 import org.axonframework.messaging.queryhandling.annotation.QueryHandler;
 

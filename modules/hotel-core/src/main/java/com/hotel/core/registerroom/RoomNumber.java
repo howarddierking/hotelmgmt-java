@@ -1,4 +1,4 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
 /**
  * The identity of this slice's Dynamic Consistency Boundary.

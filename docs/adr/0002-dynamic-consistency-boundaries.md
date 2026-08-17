@@ -50,6 +50,13 @@ so two attempts to claim `101` contend, and claiming `101` and `102` never do.
   queries by. `HotelTags` is the single source of tag keys precisely because a mistyped key
   produces an empty boundary — the decision still runs, just blind. That is the failure mode
   to guard against.
+- **A broken boundary fails silently, and that is the thing to design against.** Every way of
+  getting a boundary wrong — a mistyped tag key, an event whose stored name changed — produces
+  the same symptom: the query returns nothing, which is indistinguishable from "nothing has
+  happened yet". The decision proceeds on empty state and a rule that should have refused
+  quietly permits. Nothing throws. Two structural defences follow from this: tag keys are
+  constants in one file, and event names are pinned with `@Event` and asserted in
+  `EventNamingTest`, so the Java package can never become part of the event store's contract.
 - **Boundaries must be kept narrow.** Every extra tag or event type in a criteria builder adds
   replay cost per command and creates contention with slices that had no business conflicting.
 - **Uniqueness constraints become natural.** The set-validation problem that aggregates handle

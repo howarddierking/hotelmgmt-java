@@ -1,7 +1,7 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.shared.RoomId;
 
 /**
  * Read model. Shaped for how it is queried, not for how it is written — it is free to

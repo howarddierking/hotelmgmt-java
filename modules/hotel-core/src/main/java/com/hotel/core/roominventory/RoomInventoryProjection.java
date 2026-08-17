@@ -1,6 +1,6 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
-import com.hotel.core.room.events.RoomRegistered;
+import com.hotel.core.events.RoomRegistered;
 import org.axonframework.messaging.core.annotation.SequencingPolicy;
 import org.axonframework.messaging.core.sequencing.PropertySequencingPolicy;
 import org.axonframework.messaging.eventhandling.annotation.EventHandler;
@@ -14,11 +14,11 @@ import org.axonframework.messaging.eventhandling.annotation.EventHandler;
  * it incorrectly would let two events for the same room be applied out of order.
  */
 @SequencingPolicy(type = PropertySequencingPolicy.class, parameters = {"roomId"})
-class RoomsProjection {
+class RoomInventoryProjection {
 
     private final RoomViewRepository repository;
 
-    RoomsProjection(RoomViewRepository repository) {
+    RoomInventoryProjection(RoomViewRepository repository) {
         this.repository = repository;
     }
 

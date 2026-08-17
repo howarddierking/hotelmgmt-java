@@ -4,8 +4,14 @@ This is the recipe for turning one box on an event model into working code. It i
 be followed mechanically — the scaffolding exists so that adding a feature is a routine act,
 not an architectural one.
 
-The **rooms** capability is the worked example throughout. Every file referenced is real and
-can be copied.
+The two room slices are the worked example throughout. Every file referenced is real and can
+be copied.
+
+**One slice, one directory, named for the slice.** `hotel-core` is a flat list —
+`registerroom/`, `roominventory/`, and so on — with no grouping by entity and no `write/`
+`read/` sub-layers. [ADR-0010](adr/0010-module-boundaries.md) explains why; the short version
+is that under DCB a slice is not "part of" any entity, so filing it under one would assert a
+relationship the model does not have.
 
 ---
 
@@ -38,21 +44,38 @@ conflicting.
 
 ## A write slice
 
-Five files in `hotel-core/src/main/java/com/hotel/core/<capability>/write/<feature>/`.
+Five files in one new directory: `hotel-core/src/main/java/com/hotel/core/<slicename>/`.
 
-### 1. The event — in `<capability>/events/`
+### 1. The event — in `com.hotel.core.events`
 
-Events live in the capability package, not the slice, because they are the contract *between*
-slices.
+Events are the one thing slices share, so they live in their own package rather than inside
+whichever slice happens to write them first. Everything else you are about to write stays
+private to the slice.
 
 ```java
+@Event(namespace = RoomRegistered.NAMESPACE, name = RoomRegistered.NAME)
 public record RoomRegistered(
         @EventTag(key = HotelTags.ROOM_ID)     RoomId roomId,
         @EventTag(key = HotelTags.ROOM_NUMBER) String roomNumber,
         RoomType roomType,
         int capacity
-) {}
+) {
+    public static final String NAMESPACE = "hotel";
+    public static final String NAME = "RoomRegistered";
+    public static final QualifiedName TYPE = new QualifiedName(NAMESPACE, NAME);
+}
 ```
+
+**`@Event` is mandatory, and the most dangerous thing to forget.** It pins the name the event
+is stored under. Axon's default resolver derives that name from the fully qualified class name,
+which makes your Java package part of the event store's permanent contract — move the class and
+`EventCriteria` stops matching events already written. The boundary comes back **empty**, the
+decision still runs, and it runs blind: a uniqueness rule simply starts saying yes. Nothing
+throws and no existing test fails.
+
+This is not hypothetical. It happened here when the slices were flattened out of their original
+`room/` grouping, and a duplicate room number went straight through. Add a case to
+`EventNamingTest` for every event you add — that test is the only warning you get.
 
 **Tag every component another slice might need to select on.** Adding a tag later does not
 retroactively tag events already written, so an untagged field is invisible to future
@@ -121,7 +144,7 @@ class RegisterRoomCommandHandler {
         private static EventCriteria resolveCriteria(RoomNumber roomNumber) {
             return EventCriteria
                     .havingTags(Tag.of(HotelTags.ROOM_NUMBER, roomNumber.value()))
-                    .andBeingOneOfTypes(RoomRegistered.class.getName());
+                    .andBeingOneOfTypes(RoomRegistered.TYPE);   // never class.getName()
         }
     }
 }
@@ -165,8 +188,7 @@ public final class RegisterRoomConfiguration {
 }
 ```
 
-Then add one line to `<Capability>ModuleConfiguration` — and, for a brand-new capability, one
-line to `HotelDomainConfiguration`.
+Then add one line to `HotelDomainConfiguration`. That is the only existing file you touch.
 
 ### 6. The test
 
@@ -190,19 +212,20 @@ contention in production.
 
 ## A read slice
 
-Five pieces in `hotel-core/.../read/<feature>/`, plus one adapter and one migration.
+Five pieces in its own slice directory, `hotel-core/.../<slicename>/`, plus one adapter and
+one migration. `roominventory/` is the worked example.
 
 1. **`RoomView`** — a record shaped for the query, freely denormalised.
 2. **`RoomViewRepository`** — the *port*. The domain says what it needs, not how.
-3. **`RoomsProjection`** — `@EventHandler` methods writing through the port.
+3. **`RoomInventoryProjection`** — `@EventHandler` methods writing through the port.
 4. **`FindAllRooms` / `FindRoomById`** — query records with nested `Result` types.
-5. **`RoomsReadConfiguration`** — a `PooledStreamingEventProcessorModule` plus a
+5. **`RoomInventoryConfiguration`** — a `PooledStreamingEventProcessorModule` plus a
    `QueryHandlingModule`.
 
 Then, outside the domain:
 
-6. **`JdbcRoomViewRepository`** in `hotel-persistence`, registered in
-   `PersistenceConfiguration`.
+6. **`JdbcRoomViewRepository`** in `hotel-persistence`, in a package named for the same
+   slice, registered in `PersistenceConfiguration`.
 7. **A Flyway migration** in `hotel-persistence/src/main/resources/db/migration/`.
 
 Two rules:
@@ -234,7 +257,10 @@ misbehaving automation cannot stall a read model.
 
 ## Exposing it over HTTP
 
-In `hotel-api/src/main/java/com/hotel/api/<capability>/`:
+In `hotel-api/src/main/java/com/hotel/api/<resource>/`. Note this is the one place grouped by
+HTTP *resource* rather than by slice: `/api/rooms` is a resource in REST's model, and splitting
+its handlers across two files to mirror the slices would fight the protocol rather than the
+domain. The domain-side independence is already secured in `hotel-core`.
 
 1. **DTOs** — separate records from the domain's commands and queries. The wire contract and
    the model must be free to evolve independently.
@@ -267,9 +293,11 @@ replay — Kafka will deliver duplicates.
 
 - [ ] Boundary is as narrow as the decision allows
 - [ ] Every selectable field is `@EventTag`-ed; keys come from `HotelTags`
+- [ ] New events carry `@Event(namespace, name)` and a case in `EventNamingTest`
+- [ ] Criteria reference `SomeEvent.TYPE`, never `SomeEvent.class.getName()`
 - [ ] `@Nullable` on the injected entity if the boundary may be empty
 - [ ] `decide` is pure and free of framework types
-- [ ] Slice registered in its capability's module configuration
+- [ ] Slice is one flat directory named for the slice; registered in `HotelDomainConfiguration`
 - [ ] Test covers the happy path, the rejection, **and** the non-contending case
 - [ ] Projection is idempotent; processor name is final
 - [ ] API DTOs are separate types from domain types

@@ -1,7 +1,7 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
-import com.hotel.core.room.RoomType;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.shared.RoomId;
 import org.axonframework.modelling.annotation.TargetEntityId;
 
 /**

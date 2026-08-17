@@ -56,7 +56,10 @@ services:
       POSTGRES_USER: hotel
       POSTGRES_PASSWORD: hotel
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18+ wants the mount one level up, at /var/lib/postgresql, and puts the
+      # cluster in a major-version subdirectory beneath it. Mounting the older
+      # /var/lib/postgresql/data path makes the image refuse to start outright.
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hotel -d hotel"]
       interval: 5s

@@ -83,24 +83,45 @@ This is enforced by Gradle's `java-library` plugin, not by convention: a module 
 
 ## 3. Vertical slices inside the domain
 
-`hotel-core` is organised by capability and feature, not by technical layer:
+`hotel-core` is a **flat list of slices**. One directory per slice, named for the slice:
 
 ```
 com.hotel.core
-├── shared/
+├── events/                         facts — the one thing slices share
+│   └── RoomRegistered.java
+├── shared/                         cross-cutting domain vocabulary
 │   ├── HotelTags.java              every event tag key, in one place
-│   ├── DomainRuleViolatedException base type for "the business said no"
-│   └── ids/                        typed, prefixed identifiers
-├── room/
-│   ├── events/                     facts — the contract between slices
-│   ├── write/registerroom/         command + handler + entity + config
-│   ├── read/rooms/                 query + handler + projection + port + config
-│   └── RoomModuleConfiguration     composes this capability's slices
-└── HotelDomainConfiguration        composes all capabilities
+│   ├── RoomId.java, RoomType.java  typed identifiers and enums
+│   └── DomainRuleViolatedException base type for "the business said no"
+├── registerroom/                   ← a slice
+│   ├── RegisterRoom.java              the command
+│   ├── RegisterRoomCommandHandler     handler + @EventSourcedEntity + criteria
+│   ├── RoomNumber.java                the boundary's identity
+│   ├── RoomNumberAlreadyRegistered    the rule it can refuse with
+│   └── RegisterRoomConfiguration      registers itself
+├── roominventory/                  ← a slice
+│   ├── RoomInventoryProjection.java   builds the read model
+│   ├── RoomView / RoomViewRepository  the model and its port
+│   ├── FindAllRooms / FindRoomById    queries + RoomQueryHandler
+│   └── RoomInventoryConfiguration     registers itself
+└── HotelDomainConfiguration        one line per slice, flat
 ```
 
-Slices communicate **only through events**. One slice never calls into another. Adding a
-feature means adding a directory and one registration line — never editing an existing slice.
+**There is deliberately no grouping by entity or capability.** Under DCB a slice is not "part
+of" a Room: it selects whatever consistency boundary its own decision needs, and different
+slices in the same system legitimately draw different boundaries over the same events. Filing
+slices under an entity would assert an ownership relationship the model does not have — it is
+aggregate thinking reappearing as a directory tree. Note that `RoomNumber`, the boundary
+identity for `registerroom`, lives *inside that slice*, because it is that decision's notion of
+identity and nothing else's.
+
+Nesting `write/` and `read/` inside that was a second layer of ceremony: a slice containing a
+`@CommandHandler` is a write slice, and one containing a projection is a read slice. The files
+already say so.
+
+Slices communicate **only through events**. One slice never calls into another, never imports
+from another's package. Adding a feature means adding one directory and one line in
+`HotelDomainConfiguration` — never editing an existing slice.
 
 ---
 
@@ -115,6 +136,7 @@ Mechanically, three annotations:
 
 | Annotation | Where | Purpose |
 |---|---|---|
+| `@Event` | The event record | Pins the name it is **stored** under, independent of the Java package |
 | `@EventTag` | Event record components | Indexes the event under `key → value` |
 | `@EventSourcedEntity` | The handler's nested `State` | Marks state rebuilt from events |
 | `@EventCriteriaBuilder` | A static method on `State` | Declares *which* tagged events form the boundary |
@@ -127,7 +149,7 @@ that a room number is unique across the whole hotel, a rule with no natural aggr
 private static EventCriteria resolveCriteria(RoomNumber roomNumber) {
     return EventCriteria
             .havingTags(Tag.of(HotelTags.ROOM_NUMBER, roomNumber.value()))
-            .andBeingOneOfTypes(RoomRegistered.class.getName());
+            .andBeingOneOfTypes(RoomRegistered.TYPE);
 }
 ```
 
@@ -145,6 +167,12 @@ meanwhile**. So two attempts to claim room `101` contend and one loses; claiming
 - **`@Nullable` on the injected entity is load-bearing.** It tells Axon that an empty boundary
   is normal rather than an error. Without it, "no events yet" throws
   `EntityNotFoundException`.
+- **Event names are pinned with `@Event`, and criteria reference `SomeEvent.TYPE`.** Axon's
+  default resolver names events after their Java class, which makes the package part of the
+  event store's contract: move the class and criteria silently stop matching what was already
+  written. Every failure mode above shares a shape worth internalising — a broken boundary does
+  not throw, it comes back **empty**, and an empty boundary is indistinguishable from "nothing
+  has happened yet". `EventNamingTest` exists to catch this one.
 
 ---
 
@@ -158,7 +186,7 @@ sequenceDiagram
     participant CB as CommandBus
     participant H as RegisterRoomCommandHandler
     participant ES as Axon Server
-    participant P as RoomsProjection
+    participant P as RoomInventoryProjection
     participant PG as PostgreSQL
     participant K as Redpanda
 

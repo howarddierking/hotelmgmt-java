@@ -1,6 +1,6 @@
 package com.hotel.integration.outbound;
 
-import com.hotel.core.room.events.RoomRegistered;
+import com.hotel.core.events.RoomRegistered;
 import com.hotel.integration.contracts.IntegrationTopics;
 import com.hotel.integration.contracts.RoomRegisteredV1;
 import org.axonframework.messaging.core.annotation.SequencingPolicy;

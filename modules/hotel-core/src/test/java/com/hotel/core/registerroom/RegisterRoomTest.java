@@ -1,9 +1,9 @@
-package com.hotel.core.room.write.registerroom;
+package com.hotel.core.registerroom;
 
 import com.hotel.core.HotelTestFixture;
-import com.hotel.core.room.RoomType;
-import com.hotel.core.room.events.RoomRegistered;
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomType;
+import com.hotel.core.events.RoomRegistered;
+import com.hotel.core.shared.RoomId;
 import org.axonframework.test.fixture.AxonTestFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

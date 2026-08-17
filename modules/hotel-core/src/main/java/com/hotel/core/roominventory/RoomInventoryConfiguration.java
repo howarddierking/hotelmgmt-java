@@ -1,4 +1,4 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import org.axonframework.messaging.eventhandling.configuration.EventProcessorModule;
@@ -12,7 +12,7 @@ import org.axonframework.messaging.queryhandling.configuration.QueryHandlingModu
  * constructed here — the composition root decides whether that is the Postgres adapter or
  * an in-memory one.
  */
-public final class RoomsReadConfiguration {
+public final class RoomInventoryConfiguration {
 
     /**
      * Processor name. It is the key under which the tracking token is stored, so renaming it
@@ -24,8 +24,8 @@ public final class RoomsReadConfiguration {
         var projectionProcessor = EventProcessorModule
                 .pooledStreaming(PROCESSOR_NAME)
                 .eventHandlingComponents(components -> components.autodetected(
-                        "RoomsProjection",
-                        cfg -> new RoomsProjection(cfg.getComponent(RoomViewRepository.class))
+                        "RoomInventoryProjection",
+                        cfg -> new RoomInventoryProjection(cfg.getComponent(RoomViewRepository.class))
                 ))
                 .notCustomized();
 
@@ -46,6 +46,6 @@ public final class RoomsReadConfiguration {
                 ));
     }
 
-    private RoomsReadConfiguration() {
+    private RoomInventoryConfiguration() {
     }
 }

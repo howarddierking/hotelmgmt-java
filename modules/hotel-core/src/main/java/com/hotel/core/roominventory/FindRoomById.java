@@ -1,6 +1,6 @@
-package com.hotel.core.room.read.rooms;
+package com.hotel.core.roominventory;
 
-import com.hotel.core.shared.ids.RoomId;
+import com.hotel.core.shared.RoomId;
 import org.jspecify.annotations.Nullable;
 
 public record FindRoomById(RoomId roomId) {
