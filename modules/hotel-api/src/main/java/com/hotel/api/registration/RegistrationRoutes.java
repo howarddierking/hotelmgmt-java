@@ -28,7 +28,8 @@ public final class RegistrationRoutes {
             var request = ctx.bodyAsClass(RegistrationDtos.RegisterRequest.class);
             validate(request);
 
-            commandGateway.sendAndWait(new Register(request.name().trim(), request.email().trim()));
+            commandGateway.sendAndWait(
+                    new Register(request.name().trim(), request.email().trim(), request.password()));
 
             ctx.status(HttpStatus.CREATED)
                .json(new RegistrationDtos.RegisterResponse(request.email().trim()));
@@ -48,6 +49,9 @@ public final class RegistrationRoutes {
         }
         if (!request.email().contains("@")) {
             throw new BadRequestException("email must be a valid address");
+        }
+        if (request.password() == null || request.password().isBlank()) {
+            throw new BadRequestException("password is required");
         }
     }
 }

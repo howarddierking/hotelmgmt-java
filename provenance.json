@@ -1,0 +1,106 @@
+{
+  "note": "What produced this repository and at what versions. See docs/provenance.md for what each tier means and how to change it. Hand-maintained until generation emits it.",
+  "modelType": "dcb",
+  "method": {
+    "note": "Universal across every application built this way. Nothing here knows about this application.",
+    "chartType": {
+      "package": "@howarddierking/mermaid-event-model",
+      "version": "0.7.0",
+      "repository": "git@github.com:howarddierking/mermaid-event-model.git",
+      "consumedBy": "none yet — this app does not render models in-repo",
+      "status": "available"
+    },
+    "skills": {
+      "plugin": "mermaid-event-model",
+      "version": "0.1.0",
+      "repository": "git@github.com:howarddierking/mermaid-event-model.git",
+      "commit": "6b3eae7",
+      "provides": [
+        "create-event-model",
+        "add-slices",
+        "spec-slices",
+        "add-tests",
+        "validate-completeness",
+        "event-model"
+      ],
+      "status": "installed-from-repo",
+      "warning": "The plugin (0.1.0) and the npm package (0.7.0) version independently from the same repository. Pin the commit, not the version, until they are unified."
+    },
+    "logicalSpec": {
+      "document": "docs/logical-spec.md",
+      "version": "1.1.0",
+      "status": "vendored",
+      "scope": "Applies to any DCB model, not just this application. Graduates to the method tier when a second application exists.",
+      "requirements": [
+        "INV-1",
+        "INV-2",
+        "INV-3",
+        "INV-4",
+        "INV-5",
+        "INV-6",
+        "INV-7",
+        "INV-8",
+        "INV-9",
+        "TR-1",
+        "TR-2",
+        "TR-3",
+        "TR-4",
+        "TR-5"
+      ]
+    }
+  },
+  "binding": {
+    "id": "axon",
+    "stack": "java-25/axon-5/dcb",
+    "note": "One binding at a time. Replaced wholesale if the architecture changes; the model and logical spec are not.",
+    "pack": {
+      "status": "not-extracted",
+      "version": null,
+      "repository": null,
+      "reason": "One application is not enough to generalise from. A pack derived from a single instance encodes that instance's accidents as rules. The classification below is what makes extraction cheap when a second application makes it real."
+    },
+    "packCandidates": {
+      "note": "Reusable by any application on this stack. These move to the pack on extraction.",
+      "documents": [
+        "docs/adding-a-slice.md"
+      ],
+      "decisions": [
+        "docs/adr/0001-event-sourcing-with-axon.md",
+        "docs/adr/0003-java-25.md",
+        "docs/adr/0004-axon-server-event-store.md",
+        "docs/adr/0005-javalin-api.md",
+        "docs/adr/0007-kafka-redpanda-integration.md",
+        "docs/adr/0008-opentelemetry-aspire-dashboard.md",
+        "docs/adr/0009-postgres-read-models.md",
+        "docs/adr/0011-gradle-build.md"
+      ]
+    },
+    "applicationLocal": {
+      "note": "True of this application only. These stay put on extraction.",
+      "documents": [
+        "docs/binding-axon.md"
+      ],
+      "decisions": [
+        "docs/adr/0006-react-vite-ui.md",
+        "docs/adr/0010-module-boundaries.md"
+      ]
+    },
+    "methodLevel": {
+      "note": "Chooses the model type, which is upstream of any stack.",
+      "decisions": [
+        "docs/adr/0002-dynamic-consistency-boundaries.md"
+      ]
+    }
+  },
+  "model": {
+    "status": "external",
+    "location": "/Users/howarddierking/dev/scratch/mermaid-event-model/blueprint_dsl_dcb.md",
+    "slices": "/Users/howarddierking/dev/scratch/mermaid-event-model/blueprint_dsl_dcb-slices/",
+    "deviation": "The model should live in this repository, beside the code it generates. It currently sits in the tooling repository, which is incidental and temporary.",
+    "implemented": [
+      "register",
+      "add_room",
+      "view_room_availability"
+    ]
+  }
+}

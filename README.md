@@ -3,9 +3,17 @@
 An event-sourced hotel management system built on **Axon Framework 5** with **Dynamic
 Consistency Boundaries**.
 
-This repository contains the architectural scaffolding plus the first slice of the event model,
-`register` — creating a guest account, at most one per email address. Further slices are added
-by following [docs/adding-a-slice.md](docs/adding-a-slice.md).
+This repository contains the architectural scaffolding plus the slices of the event model
+implemented so far:
+
+| Slice | Pattern | What it does |
+|---|---|---|
+| `register` | Command | Creates a guest account, at most one per email address |
+| `add_room` | Command | Puts a room into inventory, at most one per room number |
+| `view_room_availability` | View | Answers "which rooms are free for these dates?" from a projection |
+
+Further slices are added by following [docs/adding-a-slice.md](docs/adding-a-slice.md); which
+slices exist at all is decided in the event model, not here.
 
 ---
 
@@ -73,7 +81,11 @@ build, not by convention — see [ADR-0010](docs/adr/0010-module-boundaries.md).
 
 ## Documentation
 
-- **[Architecture](docs/architecture.md)** — how it fits together, with diagrams of the write
+- **[Provenance](docs/provenance.md)** — what produced this repo, at what versions, and which
+  documents are reusable versus local to this application
+- **[Logical specification](docs/logical-spec.md)** — what any implementation of this model must
+  satisfy, independent of stack
+- **[Binding: Axon](docs/binding-axon.md)** — how it fits together on this stack, with diagrams of the write
   path, integration boundary and observability topology.
 - **[Adding a slice](docs/adding-a-slice.md)** — the step-by-step recipe for implementing a
   feature from an event model.

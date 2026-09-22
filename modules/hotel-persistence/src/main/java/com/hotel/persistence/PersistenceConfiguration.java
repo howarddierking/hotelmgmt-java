@@ -1,5 +1,7 @@
 package com.hotel.persistence;
 
+import com.hotel.core.viewroomavailability.RoomAvailabilityRepository;
+import com.hotel.persistence.viewroomavailability.JdbcRoomAvailabilityRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.axonframework.conversion.GeneralConverter;
@@ -24,9 +26,9 @@ import javax.sql.DataSource;
  * and every projection would be rebuilt from scratch — fine in a demo, quietly ruinous once
  * the stream is large.
  *
- * <p>Flyway stays wired with no migrations of its own for now. The first read slice adds a
- * migration and a repository binding here; Axon's token table is created by Axon itself and is
- * deliberately not under Flyway's control.
+ * <p>Flyway owns the read-model schema; Axon's token table is created by Axon itself and is
+ * deliberately not under Flyway's control. Each read slice adds a migration and one repository
+ * binding below.
  */
 public final class PersistenceConfiguration {
 
@@ -64,9 +66,9 @@ public final class PersistenceConfiguration {
                     return tokenStore;
                 })
 
-                // Read-model adapters go here, one per read slice that needs storage. There are
-                // none yet: the register slice has no read model, so this database currently
-                // holds only Axon's tracking tokens.
+                // Read-model adapters. One line per read slice that needs storage.
+                .registerComponent(RoomAvailabilityRepository.class,
+                                   cfg -> new JdbcRoomAvailabilityRepository(dataSource))
         );
     }
 

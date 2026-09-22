@@ -145,3 +145,32 @@ tr:last-child td {
   margin: 1rem 0 0;
   font-size: 0.9rem;
 }
+
+.slice-nav {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 0;
+  display: flex;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.slice-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.6rem 0.9rem;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.slice-tab:hover {
+  color: var(--text);
+}
+
+.slice-tab.is-active {
+  color: var(--text);
+  border-bottom-color: var(--accent, currentColor);
+}

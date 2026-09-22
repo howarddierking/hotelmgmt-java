@@ -4,8 +4,14 @@ This is the recipe for turning one box on an event model into working code. It i
 be followed mechanically — the scaffolding exists so that adding a feature is a routine act,
 not an architectural one.
 
-The `register` slice is the worked example throughout. Every file referenced is real and can be
-copied.
+`register` is the worked example for a write slice and `view_room_availability` for a read one.
+Every file referenced is real and can be copied.
+
+This is the **Axon binding's** mapping document. It turns a slice specification into Java, and
+it assumes the rules in [logical-spec.md](logical-spec.md) — in particular
+[TR-1](logical-spec.md#tr-1--implement-the-model-as-written): implement the model as written,
+and raise gaps against the model rather than resolving them in code. Gaps raised that way are
+recorded in [model-questions.md](model-questions.md) until the model answers them.
 
 **One slice, one directory, named for the slice.** `hotel-core` is a flat list — `register/`,
 and whatever comes next — with no grouping by entity and no `write/` `read/` sub-layers. [ADR-0010](adr/0010-module-boundaries.md) explains why; the short version
@@ -16,7 +22,8 @@ relationship the model does not have.
 
 ## Before you start: read the boundary off the model
 
-For a **command** on the event model, ask one question:
+Per [TR-2](logical-spec.md#tr-2--read-the-boundary-off-the-model), ask one question of a
+**command**:
 
 > **What must be true for this decision to be correct, and which past events tell me that?**
 
@@ -36,9 +43,10 @@ Worked examples:
 span **two** each, and that is the point — with aggregates, one of those facts would have to be
 checked against a stale read model.
 
-**Keep the boundary as narrow as the decision allows.** Every extra tag or event type costs
-replay time on every command and creates contention with slices that had no business
-conflicting.
+**Keep the boundary as narrow as the decision allows**
+([INV-3](logical-spec.md#inv-3--a-consistency-boundary-is-as-narrow-as-the-decision-requires)).
+Every extra tag or event type costs replay time on every command and creates contention with
+slices that had no business conflicting.
 
 ---
 
@@ -64,26 +72,24 @@ public record Registered(
 }
 ```
 
-**`@Event` is mandatory, and the most dangerous thing to forget.** It pins the name the event
-is stored under. Axon's default resolver derives that name from the fully qualified class name,
-which makes your Java package part of the event store's permanent contract — move the class and
-`EventCriteria` stops matching events already written. The boundary comes back **empty**, the
-decision still runs, and it runs blind: a uniqueness rule simply starts saying yes. Nothing
-throws and no existing test fails.
+**`@Event` is mandatory, and the most dangerous thing to forget.** It is how this binding
+discharges
+[INV-1](logical-spec.md#inv-1--stored-event-names-are-permanent-and-language-independent):
+Axon's default resolver derives the stored name from the fully qualified class name, which is
+exactly the language-coupled contract INV-1 forbids. Move the class and `EventCriteria` stops
+matching events already written — the boundary comes back **empty**, the decision still runs,
+and it runs blind. Nothing throws and no existing test fails.
 
 This is not hypothetical. It happened here when the slices were flattened out of their original
 `room/` grouping, and a duplicate room number went straight through. Add a case to
 `EventNamingTest` for every event you add — that test is the only warning you get.
 
-**Tag every component another slice might need to select on** — and only those. Here `email`
-is tagged and `name` is not, because only the email identifies which guest this is. Adding a tag
-later does not retroactively tag events already written, so an untagged field is invisible to
-future boundaries; under-tagging requires an event-store migration to fix, while an extra tag
-merely costs a little index.
+**Tag every component another slice might need to select on** — and only those
+([INV-4](logical-spec.md#inv-4--selectable-fields-are-tagged-and-tag-keys-are-declared-vocabulary)).
+Here `email` is tagged and `name` is not, because only the email identifies which guest this is.
 
-Add new keys to `shared/HotelTags.java` — never a string literal. A typo in a tag key produces
-an *empty* boundary, which means the decision still runs, just blind. That is the failure mode
-to fear.
+Add new keys to `shared/HotelTags.java` — never a string literal. That is this binding's
+declared vocabulary, and INV-4 explains the failure mode it exists to prevent.
 
 ### 2. The boundary identity
 
@@ -98,7 +104,13 @@ with two components — see `SubscriptionId` in AxonIQ's university demo.
 ### 3. The command
 
 ```java
-public record Register(String name, String email) {
+public record Register(String name, String email, String password) {
+
+    public Register {
+        name = Require.text(name, "name");
+        email = Require.text(email, "email");
+        password = Require.text(password, "password");
+    }
 
     @TargetEntityId
     private EmailAddress targetEmail() {
@@ -200,11 +212,28 @@ transcribes the event model's given/when/then almost line for line:
 fixture.given()
        .event(new Registered("Ada Lovelace", "ada@example.com"))
        .when()
-       .command(new Register("Ada Lovelace", "ada@example.com"))
+       .command(new Register("Ada Lovelace", "ada@example.com", "correct horse battery staple"))
        .then()
        .exceptionSatisfies(e -> assertThat(e)
                .hasMessageContaining("A guest cannot be registered more than once"));
 ```
+
+**Model test field lists are partial**
+([TR-3](logical-spec.md#tr-3--model-test-field-lists-are-partial)), so transcription fills the
+rest ([TR-4](logical-spec.md#tr-4--fill-omitted-fields-with-synthetic-values-and-never-assert-on-them)).
+The model declares `Register { name, email, password }` while its first test names only `name`
+and `email`, so the generated call supplies the third:
+
+```java
+// model:  command["Register"] { name = "Ada Lovelace", email = "ada@example.com" }
+.command(new Register("Ada Lovelace", "ada@example.com", "correct horse battery staple"))
+//                                                        ^ filled in, not from the model
+```
+
+In this codebase that means one synthetic literal per field, reused across the test class, and
+never asserted on — TR-4 has the reasoning. The same applies to the `given` and `then` event
+blocks, and [TR-5](logical-spec.md#tr-5--the-model-is-the-source-of-truth-for-shape-tests-never-are)
+settles any disagreement between a model's declarations and its tests.
 
 Test through events and commands only, never against `State`, so changing how state is folded
 never breaks the test.
@@ -217,43 +246,156 @@ every test you have and only shows up as contention in production.
 
 ## A read slice
 
-There is **no read slice in the tree yet** — `register` is write-only. The shape below is what
-to create; commit `b190217` has a complete worked one (`roominventory`) if a concrete example is
-easier to copy.
+`view_room_availability` is the worked example, and every file below is real. A read slice has no
+command, no consistency boundary and nothing to refuse — it folds events into a shape somebody
+asks questions of, and the interesting decisions are all about what happens when the fold is
+re-run or the shape is incomplete.
 
-Five pieces in its own slice directory, `hotel-core/.../<slicename>/`, plus one adapter and one
-migration. Taking a guest directory as the example:
+Seven pieces: five in the slice directory, `hotel-core/.../<slicename>/`, plus one adapter and one
+migration outside it.
 
-1. **`GuestView`** — a record shaped for the query, freely denormalised.
-2. **`GuestViewRepository`** — the *port*. The domain says what it needs, not how.
-3. **`GuestDirectoryProjection`** — `@EventHandler` methods writing through the port.
-4. **`FindAllGuests` / `FindGuestByEmail`** — query records with nested `Result` types.
-5. **`GuestDirectoryConfiguration`** — a `PooledStreamingEventProcessorModule` plus a
-   `QueryHandlingModule`.
-
-Then, outside the domain:
-
-6. **`JdbcGuestViewRepository`** in `hotel-persistence`, in a package named for the same slice,
-   registered in `PersistenceConfiguration`.
-7. **A Flyway migration** in `hotel-persistence/src/main/resources/db/migration/`.
-
-Two rules:
-
-- **Projections must be idempotent.** At-least-once delivery and replays both re-apply events,
-  so write upserts (`ON CONFLICT … DO UPDATE`), never blind inserts.
-- **The processor name is permanent.** It is the key the tracking token is stored under.
-  Renaming it silently restarts the projection from the beginning of the stream.
-
-Choose the sequencing policy deliberately:
+### 1. The read model — the row, at the grain the query needs
 
 ```java
-@SequencingPolicy(type = PropertySequencingPolicy.class, parameters = {"email"})
+public record RoomAvailability(
+        int roomNumber, LocalDate night, String roomType, int capacity, boolean isAvailable) {}
 ```
 
-Events for one guest stay ordered; different guests project in parallel. `SequentialPolicy` is
-always correct but serialises the whole processor.
+Shaped for how it is read, not how it is written, and freely denormalised: `roomType` and
+`capacity` repeat on every night's row because the query filters on them.
 
----
+**Get the grain from the model, not from intuition.** The model keys this read model on
+`(roomNumber, night)` because availability is a property of a room *on a night*. One row per room
+with a list of dates in it would answer the same questions and lose the ability to index them.
+
+### 2. The port — what the domain needs from storage
+
+```java
+public interface RoomAvailabilityRepository {
+    void seedNights(List<RoomAvailability> nights);
+    void removeNightsBefore(int roomNumber, LocalDate night);
+    void markUnavailable(int roomNumber, List<LocalDate> nights);
+    List<RoomAvailability> nightsIn(LocalDate from, LocalDate until,
+                                    @Nullable String roomType, int minimumCapacity);
+}
+```
+
+The domain says *what*; `hotel-persistence` says *how*. Two implementations exist — a JDBC one
+and an in-memory one used by the tests — and **the port's javadoc is the contract both
+implement**, not either implementation. Say in it whether a range is half-open, whether a write
+overwrites, and what happens to a row that is not there; anything left unsaid is somewhere the
+two will quietly disagree, and the tests will be testing the wrong one.
+
+### 3. The projection — `@EventHandler` methods writing through the port
+
+```java
+@SequencingPolicy(type = PropertySequencingPolicy.class, parameters = {"roomNumber"})
+class RoomAvailabilityProjection {
+    @EventHandler void on(AvailabilityRolled event) { … }
+    @EventHandler void on(RoomBooked event) { … }
+}
+```
+
+Events for one room stay ordered; different rooms project in parallel. `SequentialPolicy` is
+always correct and serialises the whole processor.
+
+**Idempotence is a design decision per event, not a blanket "use upsert".** The two writes in this
+slice take deliberately different shapes:
+
+- seeding nights is **insert-if-absent** (`ON CONFLICT DO NOTHING`). An upsert would be wrong: a
+  redelivered `AvailabilityRolled` would flip a night that `RoomBooked` had taken back to
+  available, and the room would be sold twice.
+- marking a booking is an **update**. A night that was never seeded stays absent rather than
+  becoming a half-populated row — and `RoomBooked` carries no room type or capacity, so there is
+  nothing to insert even if that were wanted. The model's field list settles the question.
+
+Write the redelivery test for each event, and write the one that redelivers the *older* event
+after the newer one.
+
+### 4. The query, and the rule it turns on
+
+```java
+public record FindAvailableRooms(@Nullable String roomType, int capacity,
+                                 LocalDate checkIn, LocalDate checkOut) {
+    public record Result(List<AvailableRoom> rooms) {}
+}
+```
+
+**State the condition positively**
+([INV-9](logical-spec.md#inv-9--absence-of-derived-data-is-not-permission)). A room qualifies when
+the count of its available nights in `[checkIn, checkOut)` *equals* the nights requested — not
+when no night says it is taken. The second phrasing reads identically to a human and matches every
+room in the hotel for any range the projection has no rows for. Nothing throws.
+
+**Keep the rule in `hotel-core`.** The counting is in the query handler, not in a
+`HAVING count(*) = ?` in the adapter, so the arithmetic that is easiest to invert is covered by a
+test that needs no database. The adapter narrows rows; it never decides what they mean.
+
+A query is not a command, so [INV-2](logical-spec.md#inv-2--commands-are-total) does not reach it —
+but the same reasoning does, and `FindAvailableRooms` guards its fields in its compact constructor
+for the same reason a command does. An under-populated search is not a search.
+
+### 5. Registration
+
+```java
+public static final String PROCESSOR_NAME = "Projection_RoomAvailability";
+```
+
+A `PooledStreamingEventProcessorModule` plus a `QueryHandlingModule`, both resolving the
+repository from the component registry so the composition root chooses the adapter. Then one line
+in `HotelDomainConfiguration`, same as a write slice.
+
+**The processor name is permanent.** It is the key the tracking token is stored under; renaming it
+does not migrate the token, it silently starts a new processor from the beginning of the stream.
+
+### 6. The adapter — `hotel-persistence`, in a package named for the same slice
+
+`JdbcRoomAvailabilityRepository`, bound in `PersistenceConfiguration`:
+
+```java
+.registerComponent(RoomAvailabilityRepository.class,
+                   cfg -> new JdbcRoomAvailabilityRepository(dataSource))
+```
+
+It opens its own connection rather than joining the unit of work that advances the tracking token,
+so a crash between the two re-applies the last batch of events on restart. That is exactly what
+the idempotence in step 3 is for — and it is why that idempotence is a contract rather than a
+nicety.
+
+### 7. The migration
+
+`hotel-persistence/src/main/resources/db/migration/V1__room_availability.sql`. The primary key is
+load-bearing rather than hygienic: the query counts a room's available nights, so two rows for one
+night would offer a stay the hotel cannot honour, and `ON CONFLICT DO NOTHING` needs a key to
+conflict on.
+
+### The test
+
+`ViewRoomAvailabilityTest` is the template. A projection is a plain object holding a port and a
+query handler is a plain object holding the same port, so there is **no `AxonTestFixture`** here —
+feed one events, ask the other a question, assert on both the rows and the answer:
+
+```java
+projection.on(new AvailabilityRolled(101, "double", 2, from, through, rolledAt));
+
+var result = queries.handle(new FindAvailableRooms("double", 2, checkIn, checkOut));
+
+assertThat(result.rooms()).extracting(AvailableRoom::roomNumber).containsExactly(101);
+```
+
+The same transcription rules apply as for a write slice: model test field lists are partial
+([TR-3](logical-spec.md#tr-3--model-test-field-lists-are-partial)) and the gaps get synthetic
+values no assertion turns on
+([TR-4](logical-spec.md#tr-4--fill-omitted-fields-with-synthetic-values-and-never-assert-on-them)).
+One subtlety belongs to read slices specifically: when a case omits a field the query *filters* on,
+use the **same** synthetic value on both sides of the case — otherwise the room is excluded by a
+value the model never named, and the test passes for the wrong reason.
+
+Two cases beyond the model's own, and both catch failures nothing else will:
+
+- **the range the projection only partly covers** — the INV-9 case, and the only thing standing
+  between the query and its inverted twin;
+- **redelivery of each event**, including the older event arriving after the newer one.
 
 ## An automation slice
 
@@ -300,14 +442,24 @@ replay — Kafka will deliver duplicates.
 
 ## Checklist
 
-- [ ] Boundary is as narrow as the decision allows
-- [ ] Every selectable field is `@EventTag`-ed; keys come from `HotelTags`
-- [ ] New events carry `@Event(namespace, name)` and a case in `EventNamingTest`
+Each item names the requirement it discharges — see [logical-spec.md](logical-spec.md).
+
+- [ ] Boundary is as narrow as the decision allows · INV-3
+- [ ] Command fields are guarded in the compact constructor, one test per field · INV-2
+- [ ] Fields a model test omits are filled with synthetic values, and no assertion turns on
+      them · TR-4
+- [ ] Every selectable field is `@EventTag`-ed; keys come from `HotelTags` · INV-4
+- [ ] New events carry `@Event(namespace, name)` and a case in `EventNamingTest` · INV-1
+- [ ] Anything the model left unplaced was raised against the model, not resolved here · TR-1
 - [ ] Criteria reference `SomeEvent.TYPE`, never `SomeEvent.class.getName()`
 - [ ] `@Nullable` on the injected entity if the boundary may be empty
 - [ ] `decide` is pure and free of framework types
 - [ ] Slice is one flat directory named for the slice; registered in `HotelDomainConfiguration`
 - [ ] Test covers the happy path, the rejection, **and** the non-contending case
-- [ ] Projection is idempotent; processor name is final
+- [ ] A query over derived state states its condition positively, and a test covers a range the
+      projection only partly covers · INV-9
+- [ ] Projection is idempotent per event — insert-if-absent where a later fact must survive a
+      redelivered earlier one; processor name is final
 - [ ] API DTOs are separate types from domain types
-- [ ] Domain exceptions carry a stable `code`
+- [ ] Domain exceptions carry a stable `code` · INV-5
+- [ ] Projections and read models are rebuildable from the event store · INV-6

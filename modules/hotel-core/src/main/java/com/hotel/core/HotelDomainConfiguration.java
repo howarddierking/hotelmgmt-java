@@ -1,6 +1,8 @@
 package com.hotel.core;
 
+import com.hotel.core.addroom.AddRoomConfiguration;
 import com.hotel.core.register.RegisterConfiguration;
+import com.hotel.core.viewroomavailability.ViewRoomAvailabilityConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 
 /**
@@ -19,6 +21,8 @@ public final class HotelDomainConfiguration {
 
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
         configurer = RegisterConfiguration.configure(configurer);
+        configurer = AddRoomConfiguration.configure(configurer);
+        configurer = ViewRoomAvailabilityConfiguration.configure(configurer);
         return configurer;
     }
 

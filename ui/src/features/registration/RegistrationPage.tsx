@@ -3,7 +3,7 @@ import { ApiError } from '../../api/client'
 import { registrationApi } from './api'
 
 /**
- * The UI half of the `register` slice: a name, an email, and a button.
+ * The UI half of the `register` slice: a name, an email, a password, and a button.
  *
  * <p>There is no list of registered guests, because there is no read model yet — deliberately.
  * When one is added, note that a write returns as soon as the event is durable while the
@@ -13,6 +13,7 @@ import { registrationApi } from './api'
 export function RegistrationPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [registered, setRegistered] = useState<string | null>(null)
@@ -23,10 +24,11 @@ export function RegistrationPage() {
     setError(null)
     setRegistered(null)
     try {
-      const result = await registrationApi.register({ name, email })
+      const result = await registrationApi.register({ name, email, password })
       setRegistered(result.email)
       setName('')
       setEmail('')
+      setPassword('')
     } catch (e) {
       // A refused domain rule arrives as a 409 carrying a stable `code`. Showing the server's
       // message keeps the rule in one place instead of restating it in the UI.
@@ -64,7 +66,21 @@ export function RegistrationPage() {
               required
             />
           </label>
-          <button type="submit" disabled={submitting || name.trim() === '' || email.trim() === ''}>
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={
+              submitting || name.trim() === '' || email.trim() === '' || password === ''
+            }
+          >
             {submitting ? 'Registering…' : 'Register'}
           </button>
         </form>

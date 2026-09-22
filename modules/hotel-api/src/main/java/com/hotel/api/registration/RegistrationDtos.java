@@ -9,7 +9,7 @@ package com.hotel.api.registration;
  */
 final class RegistrationDtos {
 
-    record RegisterRequest(String name, String email) {
+    record RegisterRequest(String name, String email, String password) {
     }
 
     /**

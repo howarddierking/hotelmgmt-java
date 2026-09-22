@@ -36,6 +36,24 @@ class EventNamingTest {
                 .contains(new MessageType(new QualifiedName("hotel", "Registered")));
     }
 
+    @Test
+    void roomAddedIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(RoomAdded.class))
+                .contains(new MessageType(new QualifiedName("hotel", "RoomAdded")));
+    }
+
+    @Test
+    void availabilityRolledIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(AvailabilityRolled.class))
+                .contains(new MessageType(new QualifiedName("hotel", "AvailabilityRolled")));
+    }
+
+    @Test
+    void roomBookedIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(RoomBooked.class))
+                .contains(new MessageType(new QualifiedName("hotel", "RoomBooked")));
+    }
+
     /**
      * The constant the criteria builders reference must be the same name the resolver reports,
      * or commands would query for a type that is never written.
@@ -46,6 +64,18 @@ class EventNamingTest {
                 .get()
                 .extracting(MessageType::qualifiedName)
                 .isEqualTo(Registered.TYPE);
+        assertThat(resolver.resolve(RoomAdded.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(RoomAdded.TYPE);
+        assertThat(resolver.resolve(AvailabilityRolled.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(AvailabilityRolled.TYPE);
+        assertThat(resolver.resolve(RoomBooked.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(RoomBooked.TYPE);
     }
 
     /**
@@ -57,5 +87,14 @@ class EventNamingTest {
         assertThat(Registered.TYPE.fullName())
                 .isEqualTo("hotel.Registered")
                 .isNotEqualTo(Registered.class.getName());
+        assertThat(RoomAdded.TYPE.fullName())
+                .isEqualTo("hotel.RoomAdded")
+                .isNotEqualTo(RoomAdded.class.getName());
+        assertThat(AvailabilityRolled.TYPE.fullName())
+                .isEqualTo("hotel.AvailabilityRolled")
+                .isNotEqualTo(AvailabilityRolled.class.getName());
+        assertThat(RoomBooked.TYPE.fullName())
+                .isEqualTo("hotel.RoomBooked")
+                .isNotEqualTo(RoomBooked.class.getName());
     }
 }
