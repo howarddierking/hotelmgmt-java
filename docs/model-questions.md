@@ -18,13 +18,12 @@ prevent.
 
 ### Nothing writes the events this slice reads · **expected, not a defect**
 
-`Availability Rolled` and `Room Booked` are declared in `com.hotel.core.events` and folded by
-this slice's projection, but `roll_availability` and `book_room` are not implemented — so the
-read model is empty in a running system and the Booking Screen finds nothing.
+`Availability Rolled` is declared in `com.hotel.core.events` and folded by this slice's
+projection, but `roll_availability` is not implemented — so the read model is empty in a running
+system and the Booking Screen finds nothing. `book_room` now writes `Room Booked`, but a booking
+only marks nights that a roll has already seeded, so it changes nothing here yet.
 
-Recorded here only so that "the search returns no rooms" is not mistaken for a bug. Their field
-lists are transcribed from the model, which declares them identically in this slice and in the
-slices that will emit them.
+Recorded here only so that "the search returns no rooms" is not mistaken for a bug.
 
 ### Answered 2026-09-24
 

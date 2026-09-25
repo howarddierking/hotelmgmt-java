@@ -54,6 +54,12 @@ class EventNamingTest {
                 .contains(new MessageType(new QualifiedName("hotel", "RoomBooked")));
     }
 
+    @Test
+    void checkedOutIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(CheckedOut.class))
+                .contains(new MessageType(new QualifiedName("hotel", "CheckedOut")));
+    }
+
     /**
      * The constant the criteria builders reference must be the same name the resolver reports,
      * or commands would query for a type that is never written.
@@ -76,6 +82,10 @@ class EventNamingTest {
                 .get()
                 .extracting(MessageType::qualifiedName)
                 .isEqualTo(RoomBooked.TYPE);
+        assertThat(resolver.resolve(CheckedOut.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(CheckedOut.TYPE);
     }
 
     /**
@@ -96,5 +106,8 @@ class EventNamingTest {
         assertThat(RoomBooked.TYPE.fullName())
                 .isEqualTo("hotel.RoomBooked")
                 .isNotEqualTo(RoomBooked.class.getName());
+        assertThat(CheckedOut.TYPE.fullName())
+                .isEqualTo("hotel.CheckedOut")
+                .isNotEqualTo(CheckedOut.class.getName());
     }
 }

@@ -16,10 +16,8 @@ import java.util.UUID;
  * booking of the 10th to the 12th occupies the nights of the 10th and the 11th, and the room is
  * free again on the 12th for someone else to arrive.
  *
- * <p><strong>Nothing writes this event yet</strong> — {@code book_room} is not implemented. The
- * record exists because {@code view_room_availability} folds it; its field list is transcribed
- * from the model, which declares it identically in {@code book-room.md} and in
- * {@code view-room-availability.md}.
+ * <p>Written by {@code book_room}, and folded by {@code view_room_availability}. The model declares
+ * it identically in both slices.
  *
  * <p>Both starred components are tagged, and the model says why each is needed: {@code book_room}
  * selects prior bookings {@code by roomNumber}, while {@code check_in} and {@code request_payment}

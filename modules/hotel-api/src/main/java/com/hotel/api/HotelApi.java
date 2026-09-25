@@ -1,5 +1,6 @@
 package com.hotel.api;
 
+import com.hotel.api.booking.BookingRoutes;
 import com.hotel.api.registration.RegistrationRoutes;
 import com.hotel.api.room.RoomRoutes;
 import com.hotel.core.shared.DomainRuleViolatedException;
@@ -77,6 +78,7 @@ public final class HotelApi implements AutoCloseable {
         // One line per slice that has an HTTP surface.
         new RegistrationRoutes(commandGateway).register(routes);
         new RoomRoutes(commandGateway, queryGateway).register(routes);
+        new BookingRoutes(commandGateway).register(routes);
     }
 
     /**

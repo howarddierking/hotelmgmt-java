@@ -101,7 +101,8 @@ com.hotel.core
 │   ├── Registered.java             @Event pins the name it is stored under
 │   ├── RoomAdded.java
 │   ├── AvailabilityRolled.java     written by no slice yet; read by one
-│   └── RoomBooked.java             likewise
+│   ├── RoomBooked.java             written by book_room; read by view_room_availability
+│   └── CheckedOut.java             written by no slice yet; read by book_room
 ├── shared/                         cross-cutting domain vocabulary
 │   ├── HotelTags.java              every event tag key, in one place
 │   ├── Require.java                the command-totality guards
@@ -114,6 +115,7 @@ com.hotel.core
 │   ├── GuestAlreadyRegistered         the rule it can refuse with
 │   └── RegisterConfiguration          registers itself
 ├── addroom/                        ← a write slice
+├── bookroom/                       ← a write slice whose boundary has two branches
 ├── viewroomavailability/           ← a read slice
 │   ├── RoomAvailability.java          the read model's row
 │   ├── RoomAvailabilityRepository     the port — what the domain needs from storage
@@ -208,6 +210,17 @@ Two Axon-specific traps that no invariant predicts:
 
 Both share the shape INV-4 warns about: a broken boundary does not throw, it comes back
 **empty**, and an empty boundary is indistinguishable from "nothing has happened yet".
+
+Two conventions the first multi-branch slice, `book_room`, settled:
+
+- **A boundary with several `reads` clauses is one `EventCriteria.either(...)`**, one branch per
+  clause, keyed by a small record holding every value the branches select on
+  (`BookingBoundary(roomNumber, email)`). The append condition then covers every branch, so a
+  concurrent write to any of them fails one of the writers.
+- **Values the system assigns are injected, not reached for.** `bookingId` and `bookedAt` come
+  from a `Supplier<UUID>` and a `Clock` handed to the handler by its configuration, so `decide`
+  stays deterministic and a slice test can fix both. A handler returns such a value when the
+  caller has no other way to learn it, as `Book Room` returns the `bookingId`.
 
 ---
 
@@ -459,9 +472,10 @@ There is one read model today: `room_availability`, one row per room per night, 
 replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
 Flyway's control — Axon owns that DDL and creates it at startup.
 
-The table is empty in a running system today, because the slices that write `Availability Rolled`
-and `Room Booked` — `roll_availability` and `book_room` — are not implemented yet. The read side
-of the model was built first on purpose: it is what says what those events have to carry.
+The table is empty in a running system today, because the slice that writes `Availability Rolled`
+— `roll_availability` — is not implemented yet, and `Room Booked` only marks nights that a roll has
+already seeded. The read side of the model was built first on purpose: it is what says what those
+events have to carry.
 
 ---
 
