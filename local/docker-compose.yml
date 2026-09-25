@@ -1,6 +1,6 @@
 # Local development stack.
 #
-# Start with:  docker compose -f infra/docker-compose.yml up -d
+# Start with:  docker compose -f local/docker-compose.yml up -d
 #
 # Nothing here is production configuration: authentication is off everywhere and data lives
 # in local volumes. It exists so the whole system — event store, read models, message broker

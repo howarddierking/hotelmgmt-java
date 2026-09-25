@@ -15,7 +15,7 @@ include(
 )
 
 // Keep the JVM modules under modules/ so the repository root stays readable
-// alongside ui/, infra/ and docs/.
+// alongside ui/, local/ and docs/.
 for (project in rootProject.children) {
     project.projectDir = file("modules/${project.name}")
 }

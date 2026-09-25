@@ -23,7 +23,7 @@ Requires **JDK 25**, **Docker**, and **bun** (or Node.js) for the UI.
 
 ```bash
 # 1. Local infrastructure: event store, database, broker, telemetry
-docker compose -f infra/docker-compose.yml up -d
+docker compose -f local/docker-compose.yml up -d
 
 # 2. Build and test the JVM modules
 ./gradlew build
@@ -70,7 +70,7 @@ modules/
   hotel-integration/   Kafka anti-corruption layer
   hotel-app/           composition root: main, wiring, observability
 ui/                    React + TypeScript + Vite
-infra/                 docker-compose stack
+local/                 docker-compose stack for the local inner dev loop
 docs/                  architecture, slice guide, ADRs
 ```
 

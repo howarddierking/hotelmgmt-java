@@ -15,7 +15,7 @@ the stream is real.
 
 ## Decision
 
-Use **PostgreSQL 18** for both, running locally from `infra/docker-compose.yml`.
+Use **PostgreSQL 18** for both, running locally from `local/docker-compose.yml`.
 
 - **Read models**: plain JDBC through HikariCP, with schema managed by **Flyway** migrations in
   `hotel-persistence/src/main/resources/db/migration/`.

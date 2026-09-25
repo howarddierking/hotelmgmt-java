@@ -14,7 +14,7 @@ storage engines can do it.
 Use **Axon Server** as the event store, connected via
 `io.axoniq.framework:axon-server-connector`.
 
-Locally it runs from `infra/docker-compose.yml` as `axoniq/axonserver:2026.1.0` with
+Locally it runs from `local/docker-compose.yml` as `axoniq/axonserver:2026.1.0` with
 `AXONIQ_AXONSERVER_STANDALONE_DCB=true`. **That flag is not optional** — without it the server
 runs in classic aggregate mode and DCB append conditions do not work.
 
