@@ -70,6 +70,7 @@ modules/
   hotel-api/           Javalin routes and wire DTOs
   hotel-integration/   Kafka anti-corruption layer
   hotel-app/           composition root: main, wiring, observability
+  hotel-otel-extension/ OpenTelemetry agent extension: keeps only traces a slice started
 ui/                    React + TypeScript + Vite
 local/                 docker-compose stack for the local inner dev loop
 docs/                  architecture, slice guide, ADRs

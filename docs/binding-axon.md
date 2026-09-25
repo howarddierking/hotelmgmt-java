@@ -85,6 +85,7 @@ This is enforced by Gradle's `java-library` plugin, not by convention: a module 
 | `hotel-api` | Javalin routes, wire DTOs, error mapping | SQL, Kafka |
 | `hotel-integration` | Kafka producer/consumer, external contracts | HTTP, SQL |
 | `hotel-app` | `main`, wiring, observability, configuration | — |
+| `hotel-otel-extension` | An extension loaded into the OpenTelemetry agent, not the app: its sampler | Everything else — it runs in the agent's classloader |
 | `ui` | React SPA | Anything but the HTTP API |
 
 ---
@@ -198,6 +199,7 @@ while registering `ada@example.com` and `grace@example.com` never contend at all
 | [INV-7](logical-spec.md#inv-7--model-elements-are-observable-under-their-model-names) | `OpenTelemetrySpanFactory` tags every span with `axon.message.type` — see §7. |
 | [INV-8](logical-spec.md#inv-8--a-slice-is-not-part-of-an-entity) | `hotel-core` is a flat list of slice directories — see §3. |
 | [INV-9](logical-spec.md#inv-9--absence-of-derived-data-is-not-permission) | `RoomAvailabilityQueryHandler` counts the nights a room *has* and compares that to the nights requested, rather than looking for a night it lacks — see §5's read path. |
+| [INV-10](logical-spec.md#inv-10--each-execution-of-a-slice-is-one-trace) | `OpenTelemetrySpanFactory` names each trace's root for its slice from `ModelSlice`, and `hotel-otel-extension` drops traces no slice started — see §7. |
 
 Two Axon-specific traps that no invariant predicts:
 
@@ -450,6 +452,37 @@ event span:
 The first is the stable join key: it is the same string the model uses, the store stores, and a
 reconciliation query would group by. A different binding satisfies INV-7 with different
 attribute names — what must not vary is the value.
+
+**Discharging [INV-10](logical-spec.md#inv-10--each-execution-of-a-slice-is-one-trace).** Each
+slice's configuration declares a `ModelSlice`: its model id and name, the commands and queries it
+handles, and the event processors that run its handlers. `HotelDomainConfiguration.slices()`
+lists them, and `OpenTelemetrySpanFactory` uses that list to find each trace's root:
+
+| Slice started by | Root span | Renamed to the slice when |
+|---|---|---|
+| An HTTP request that dispatches a command or query | the agent's server span | Axon dispatches a message the slice handles |
+| Nothing active, e.g. a future automation | the dispatch span itself | it is created |
+| An event reaching a projection | Axon's `StreamingEventProcessor.batch` span | Axon attaches the processor's name |
+
+The root is named for the slice (`Book Room`, `View Room Availability`) and carries
+`model.slice.id` and `model.slice.name`. Each `EventProcessor.process` span links to the span
+that published its event, so a projection's trace leads back to the command that caused it
+without being nested in it.
+
+Two things this binding needs that are easy to lose:
+
+- **Only the outermost dispatch renames the root.** Axon dispatches twice for one command
+  (`CommandBus.dispatch`, then `CommandBusConnector.dispatch` beneath it). The factory marks
+  every context it creates, and a dispatch whose parent carries that mark is left alone.
+  Otherwise the bus's own span would be renamed.
+- **Dropping traces no slice started happens in the agent, not the application.** The agent owns
+  the SDK, so `modules/hotel-otel-extension` is an agent extension that wraps its sampler.
+  `hotel-app:run` loads it with `-Dotel.javaagent.extensions`. The extension drops a *root*
+  span that is an outgoing call, and a health check. Root outgoing calls are made outside any
+  slice: token polling and extension, connection housekeeping, startup SQL, the event store's
+  control traffic. The same call made inside a slice has a parent, so it is kept. An event
+  processor's token commit after a batch runs outside the batch span, so it is dropped with the
+  rest of the housekeeping.
 
 ---
 

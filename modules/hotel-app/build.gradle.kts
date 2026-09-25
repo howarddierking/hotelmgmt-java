@@ -28,6 +28,8 @@ dependencies {
     runtimeOnly(libs.logback.classic)
 
     testImplementation(libs.axon.test)
+    testImplementation(libs.otel.sdk.trace)
+    testImplementation(libs.otel.sdk.testing)
     testImplementation(libs.awaitility)
 }
 
@@ -42,17 +44,31 @@ application {
  */
 val otelAgent: Configuration = configurations.create("otelAgent")
 
+/*
+ * Loaded into the agent, not onto the application classpath: it customises the agent's own SDK so
+ * that only traces a slice started are kept (INV-10). See modules/hotel-otel-extension.
+ */
+val otelExtension: Configuration = configurations.create("otelExtension") {
+    isTransitive = false
+}
+
 dependencies {
     otelAgent(libs.otel.javaagent)
+    otelExtension(project(":hotel-otel-extension"))
 }
 
 val otelAgentJar = otelAgent.elements.map { it.single().asFile.absolutePath }
+val otelExtensionJar = otelExtension.elements.map { it.single().asFile.absolutePath }
 
 tasks.named<JavaExec>("run") {
     // Opt out with: ./gradlew :hotel-app:run -PnoOtelAgent
     if (!project.hasProperty("noOtelAgent")) {
+        inputs.files(otelExtension)
         jvmArgumentProviders.add(CommandLineArgumentProvider {
-            listOf("-javaagent:${otelAgentJar.get()}")
+            listOf(
+                "-javaagent:${otelAgentJar.get()}",
+                "-Dotel.javaagent.extensions=${otelExtensionJar.get()}",
+            )
         })
     }
 

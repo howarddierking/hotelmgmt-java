@@ -1,5 +1,6 @@
 package com.hotel.core.bookroom;
 
+import com.hotel.core.shared.ModelSlice;
 import org.axonframework.eventsourcing.configuration.EventSourcedEntityModule;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import org.axonframework.messaging.commandhandling.configuration.CommandHandlingModule;
@@ -10,6 +11,8 @@ import java.util.function.Supplier;
 
 /** Registers the {@code book_room} slice. See {@link com.hotel.core.HotelDomainConfiguration}. */
 public final class BookRoomConfiguration {
+
+    public static final ModelSlice SLICE = ModelSlice.handling("book_room", "Book Room", BookRoom.class);
 
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
         return configure(configurer, Clock.systemUTC(), UUID::randomUUID);

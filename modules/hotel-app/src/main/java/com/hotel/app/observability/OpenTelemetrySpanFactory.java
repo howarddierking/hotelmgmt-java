@@ -1,5 +1,6 @@
 package com.hotel.app.observability;
 
+import com.hotel.core.shared.ModelSlice;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.SpanBuilder;
@@ -7,6 +8,7 @@ import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.context.ContextKey;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -45,6 +48,19 @@ import java.util.function.Supplier;
  *       Relying on OpenTelemetry's thread-local {@code Context.current()} alone would silently
  *       reparent — or orphan — spans in Axon's async pipeline.</li>
  * </ul>
+ *
+ * <p><strong>Every slice execution is one trace, rooted in the slice (INV-10).</strong> The root of
+ * a slice's trace is renamed for the slice and tagged with its model id and name, using the
+ * {@link SliceCatalog}:
+ * <ul>
+ *   <li>A command or query is dispatched from inside whatever received the request — in practice
+ *       the HTTP server span the java agent opened. That span is the root, so it becomes the
+ *       slice's span. If nothing is active, the dispatch span itself is the root.</li>
+ *   <li>An event processor's batch span is the root of a projection's work. It is named for the
+ *       slice that owns the processor once Axon tells it the processor's name.</li>
+ * </ul>
+ * Work that another slice's event causes is a trace of its own, linked to the one that published
+ * the event, never nested in it: a replay must not hang off a request from months ago.
  */
 public final class OpenTelemetrySpanFactory implements SpanFactory {
 
@@ -54,12 +70,24 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
     private static final String ATTR_MESSAGE_TYPE = "axon.message.type";
     private static final String ATTR_PAYLOAD_TYPE = "axon.message.payload_type";
 
+    /** The attribute Axon puts the owning processor's name under on processor spans. */
+    private static final String ATTR_PROCESSOR_NAME = "axoniq.event_processor.name";
+
+    /**
+     * Marks the contexts of spans this factory started. A dispatch whose parent carries it is nested
+     * inside Axon's own work — {@code CommandBusConnector.dispatch} under {@code CommandBus.dispatch}
+     * — and must not rename that parent; only a parent from outside Axon is the trace's root.
+     */
+    private static final ContextKey<Boolean> AXON_SPAN = ContextKey.named("com.hotel.axon.span");
+
     private final Tracer tracer;
     private final TextMapPropagator propagator;
+    private final SliceCatalog slices;
 
-    OpenTelemetrySpanFactory(Tracer tracer, TextMapPropagator propagator) {
+    OpenTelemetrySpanFactory(Tracer tracer, TextMapPropagator propagator, SliceCatalog slices) {
         this.tracer = tracer;
         this.propagator = propagator;
+        this.slices = slices;
     }
 
     /**
@@ -67,23 +95,40 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
      * the OpenTelemetry java agent installs at startup. That shared instance is what makes
      * Axon's spans join the same traces as the agent's HTTP, JDBC and Kafka spans.
      */
-    public static OpenTelemetrySpanFactory usingGlobalOpenTelemetry() {
-        OpenTelemetry openTelemetry = GlobalOpenTelemetry.get();
+    public static OpenTelemetrySpanFactory usingGlobalOpenTelemetry(List<ModelSlice> slices) {
+        return using(GlobalOpenTelemetry.get(), slices);
+    }
+
+    static OpenTelemetrySpanFactory using(OpenTelemetry openTelemetry, List<ModelSlice> slices) {
         return new OpenTelemetrySpanFactory(
                 openTelemetry.getTracer(INSTRUMENTATION_SCOPE),
-                openTelemetry.getPropagators().getTextMapPropagator()
+                openTelemetry.getPropagators().getTextMapPropagator(),
+                new SliceCatalog(slices)
         );
     }
 
-    /** Dispatching a message: the current work causes a message to be sent. */
+    /**
+     * Dispatching a message: the current work causes a message to be sent.
+     *
+     * <p>When the message starts a slice, this is also where the slice's trace gets its root: see
+     * the class javadoc.
+     */
     @Override
     public Span createDispatchSpan(String operationName, Message message, @Nullable ProcessingContext context) {
         Context parent = parentOf(context);
-        return new OtelSpan(
-                messageAttributes(builder(operationName, SpanKind.PRODUCER).setParent(parent), message),
-                parent,
-                propagator
-        );
+        SpanBuilder builder = messageAttributes(builder(operationName, SpanKind.PRODUCER).setParent(parent), message);
+        Optional<ModelSlice> slice = slices.forMessage(message.payloadType());
+        if (slice.isPresent() && parent.get(AXON_SPAN) == null) {
+            io.opentelemetry.api.trace.Span root = io.opentelemetry.api.trace.Span.fromContext(parent);
+            if (root.getSpanContext().isValid() && !root.getSpanContext().isRemote()) {
+                SliceCatalog.name(root, slice.get());
+            } else {
+                builder = sliceRoot(tracer.spanBuilder(slice.get().name()).setSpanKind(SpanKind.PRODUCER)
+                                          .setParent(parent), slice.get());
+                messageAttributes(builder, message);
+            }
+        }
+        return new OtelSpan(builder, parent, propagator);
     }
 
     /** Handling a message that arrived from elsewhere: the parent lives in the message metadata. */
@@ -105,11 +150,11 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
     public Span createContextParentHandlerSpan(String operationName, Message message,
                                                @Nullable ProcessingContext context) {
         Context parent = parentOf(context);
-        return new OtelSpan(
-                messageAttributes(builder(operationName, SpanKind.CONSUMER).setParent(parent), message),
-                parent,
-                propagator
-        );
+        SpanBuilder builder = builder(operationName, SpanKind.CONSUMER).setParent(parent);
+        // A processor's batch is its own trace (INV-10); the link is what leads back to the work
+        // that published this event.
+        addLink(builder, message);
+        return new OtelSpan(messageAttributes(builder, message), parent, propagator);
     }
 
     /**
@@ -145,9 +190,14 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
         return new OtelSpan(builder(operationName, SpanKind.INTERNAL).setParent(parent), parent, propagator);
     }
 
+    /**
+     * A new trace. Axon opens one per event-processor batch, which makes it the root of a
+     * projection's work; it is named for the slice once Axon attaches the processor's name.
+     */
     @Override
     public Span createRootSpan(String operationName, @Nullable ProcessingContext context) {
-        return new OtelSpan(builder(operationName, SpanKind.INTERNAL).setNoParent(), Context.root(), propagator);
+        return new OtelSpan(builder(operationName, SpanKind.INTERNAL).setNoParent(), Context.root(), propagator,
+                            slices);
     }
 
     @Override
@@ -184,6 +234,11 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
         }
     }
 
+    private static SpanBuilder sliceRoot(SpanBuilder builder, ModelSlice slice) {
+        return builder.setAttribute(SliceCatalog.SLICE_ID, slice.id())
+                      .setAttribute(SliceCatalog.SLICE_NAME, slice.name());
+    }
+
     private static SpanBuilder messageAttributes(SpanBuilder builder, Message message) {
         return builder
                 .setAttribute(ATTR_MESSAGE_ID, message.identifier())
@@ -202,6 +257,8 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
          */
         private final Context parent;
         private final TextMapPropagator propagator;
+        /** Set only on a trace root, which is named for its slice once the processor is known. */
+        private final @Nullable SliceCatalog namingCatalog;
         private final Map<String, String> pendingAttributes = new HashMap<>();
         private final List<Throwable> pendingExceptions = new ArrayList<>();
 
@@ -209,17 +266,25 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
         private volatile @Nullable Context context;
 
         private OtelSpan(SpanBuilder builder, Context parent, TextMapPropagator propagator) {
+            this(builder, parent, propagator, null);
+        }
+
+        private OtelSpan(SpanBuilder builder, Context parent, TextMapPropagator propagator,
+                         @Nullable SliceCatalog namingCatalog) {
             this.builder = builder;
             this.parent = parent;
             this.propagator = propagator;
+            this.namingCatalog = namingCatalog;
         }
 
         @Override
         public SpanScope start() {
             pendingAttributes.forEach(builder::setAttribute);
+            @Nullable String processorName = pendingAttributes.get(ATTR_PROCESSOR_NAME);
             pendingAttributes.clear();
             io.opentelemetry.api.trace.Span started = builder.startSpan();
-            Context startedContext = parent.with(started);
+            nameForSlice(started, processorName);
+            Context startedContext = parent.with(started).with(AXON_SPAN, true);
             this.span = started;
             this.context = startedContext;
             pendingExceptions.forEach(t -> record(started, t));
@@ -232,10 +297,19 @@ public final class OpenTelemetrySpanFactory implements SpanFactory {
             io.opentelemetry.api.trace.Span current = span;
             if (current != null) {
                 current.setAttribute(key, value);
+                if (ATTR_PROCESSOR_NAME.equals(key)) {
+                    nameForSlice(current, value);
+                }
             } else {
                 pendingAttributes.put(key, value);
             }
             return this;
+        }
+
+        private void nameForSlice(io.opentelemetry.api.trace.Span started, @Nullable String processorName) {
+            if (namingCatalog != null && processorName != null) {
+                namingCatalog.forProcessor(processorName).ifPresent(slice -> SliceCatalog.name(started, slice));
+            }
         }
 
         @Override

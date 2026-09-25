@@ -2,7 +2,7 @@
 
 **What must be true of any implementation of this model.**
 
-**Version 1.2.0.** Pinned by [`provenance.json`](../provenance.json); changing a
+**Version 1.3.0.** Pinned by [`provenance.json`](../provenance.json); changing a
 requirement id or its meaning is a version bump.
 
 This document names no technology. It sits between the event model — which says *what the
@@ -132,6 +132,25 @@ case separately is a second copy of the boundary, free to disagree with the firs
 
 An implementation must have a test in which the derived store covers only part of the range the
 question asks about.
+
+### INV-10 — Each execution of a slice is one trace
+
+Each execution of a slice is one trace, rooted in a span carrying the slice's model name,
+containing all the work that execution does. Work in another slice is linked, not nested.
+
+"All the work" means everything the slice's own logic causes: receiving the request, the
+decision and its consistency boundary, the append, the read-model writes, the queries it
+answers. A slice triggered by another slice's event is a separate execution with a trace of its
+own, linked to the work that published the event.
+
+Work that no slice causes does not appear as a trace of its own. Housekeeping belongs to the
+runtime rather than to the model, and a trace list full of it buries the slices.
+
+*Why:* a trace is how someone reads what the system did, and the unit the model describes is the
+slice. When one execution is scattered across several traces, or buried among traces that
+belong to no slice, telemetry stops describing the model. Linking rather than nesting keeps every
+trace a bounded size: a replay of a year of history does not hang off the request that happened
+to start it.
 
 ---
 

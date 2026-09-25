@@ -3,8 +3,11 @@ package com.hotel.core;
 import com.hotel.core.addroom.AddRoomConfiguration;
 import com.hotel.core.bookroom.BookRoomConfiguration;
 import com.hotel.core.register.RegisterConfiguration;
+import com.hotel.core.shared.ModelSlice;
 import com.hotel.core.viewroomavailability.ViewRoomAvailabilityConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
+
+import java.util.List;
 
 /**
  * Single entry point the composition root calls to register the entire domain.
@@ -26,6 +29,15 @@ public final class HotelDomainConfiguration {
         configurer = ViewRoomAvailabilityConfiguration.configure(configurer);
         configurer = BookRoomConfiguration.configure(configurer);
         return configurer;
+    }
+
+    /** Every slice registered above, for telemetry to name its work after (INV-10). Keep the two lists in step. */
+    public static List<ModelSlice> slices() {
+        return List.of(
+                RegisterConfiguration.SLICE,
+                AddRoomConfiguration.SLICE,
+                ViewRoomAvailabilityConfiguration.SLICE,
+                BookRoomConfiguration.SLICE);
     }
 
     private HotelDomainConfiguration() {

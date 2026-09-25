@@ -45,10 +45,20 @@ public final class HotelApplication {
         this.settings = settings;
     }
 
+    /**
+     * A failed start must end the process. Axon's threads are not daemons, so without the exit a
+     * node whose HTTP port was taken keeps running headless — still claiming event-processor
+     * segments, and so silently taking projection work away from the node that did start.
+     */
     public static void main(String[] args) {
         var application = new HotelApplication(HotelSettings.load());
         Runtime.getRuntime().addShutdownHook(new Thread(application::stop, "hotel-shutdown"));
-        application.start();
+        try {
+            application.start();
+        } catch (RuntimeException e) {
+            logger.error("Hotel application failed to start; shutting down", e);
+            System.exit(1);
+        }
     }
 
     public void start() {
@@ -97,7 +107,7 @@ public final class HotelApplication {
         // event processor with tracing decorators.
         configurer.componentRegistry(registry -> registry.registerComponent(
                 SpanFactory.class,
-                config -> OpenTelemetrySpanFactory.usingGlobalOpenTelemetry()
+                config -> OpenTelemetrySpanFactory.usingGlobalOpenTelemetry(HotelDomainConfiguration.slices())
         ));
 
         // --- Read models and tracking tokens --------------------------------------------

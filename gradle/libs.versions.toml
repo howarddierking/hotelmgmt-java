@@ -68,6 +68,9 @@ kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafk
 otel-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "otel" }
 otel-api = { module = "io.opentelemetry:opentelemetry-api" }
 otel-context = { module = "io.opentelemetry:opentelemetry-context" }
+otel-sdk-trace = { module = "io.opentelemetry:opentelemetry-sdk-trace" }
+otel-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
+otel-sdk-autoconfigure-spi = { module = "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi" }
 otel-javaagent = { module = "io.opentelemetry.javaagent:opentelemetry-javaagent", version.ref = "otelInstrumentation" }
 
 # --- Supporting -----------------------------------------------------------
