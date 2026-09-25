@@ -1,41 +1,46 @@
 package com.hotel.core.shared;
 
-import org.axonframework.messaging.commandhandling.CommandExecutionException;
 import org.axonframework.messaging.core.HandlerExecutionException;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Base type for "the business said no" failures raised by command handlers.
+ * Base type for "the business said no" failures raised by command and query handlers.
  *
  * <p>Delivery adapters (HTTP, Kafka) map this to a client error without needing to know any
  * concrete domain exception. Anything that is <em>not</em> a rule violation is treated as an
  * infrastructure fault.
  *
- * <p><strong>Why this extends a framework type.</strong> Commands are routed through Axon
- * Server, so a handler's exception crosses a process boundary before the caller sees it. Java
- * exception types do not survive that trip: what arrives is a generic
- * {@link CommandExecutionException} whose cause chain has been flattened into a wrapper
- * message, and {@code catch (DomainRuleViolatedException)} on the calling side never matches.
- * Every rejected business rule would surface as a 500.
+ * <p><strong>Why this extends a framework type.</strong> Commands and queries are routed through
+ * Axon Server, so a handler's exception crosses a process boundary before the caller sees it.
+ * Java exception types do not survive that trip: what arrives is a generic
+ * {@code CommandExecutionException} or {@code QueryExecutionException} whose cause chain has been
+ * flattened into a wrapper message, and {@code catch (DomainRuleViolatedException)} on the calling
+ * side never matches. Every rejected business rule would surface as a 500.
  *
  * <p>Axon's answer is the {@code details} payload, which <em>is</em> serialised and carried
- * across the wire. Putting a {@link RuleViolation} there — and reading it back with
+ * across the wire. It is read from any {@link HandlerExecutionException} in the cause chain, which
+ * is why this extends that common base rather than the command-specific subtype: the same
+ * refusal type then works from a query handler too. Putting a {@link RuleViolation} there — and reading it back with
  * {@link #violationOf(Throwable)} — is what lets a delivery adapter tell "the business refused
  * this" from "something broke", and lets it report a clean message rather than the framework's
  * nested wrapper text.
  */
-public abstract class DomainRuleViolatedException extends CommandExecutionException {
+public abstract class DomainRuleViolatedException extends HandlerExecutionException {
 
     private final RuleViolation violation;
 
     /**
-     * @param code a stable, machine-readable identifier for the violated rule. It reaches
-     *             clients in the HTTP problem document and is what they branch on, so it must
-     *             not change casually.
+     * @param code        the model's error code, verbatim. It reaches clients in the HTTP problem
+     *                    document and is what they branch on, so it must not change casually.
+     * @param decidedFrom whether the request alone breaks the rule, or past events do
      */
-    protected DomainRuleViolatedException(String code, String message) {
-        super(message, null, new RuleViolation(code, message));
-        this.violation = new RuleViolation(code, message);
+    protected DomainRuleViolatedException(String code, String message, RuleViolation.DecidedFrom decidedFrom) {
+        this(new RuleViolation(code, message, decidedFrom));
+    }
+
+    private DomainRuleViolatedException(RuleViolation violation) {
+        super(violation.message(), null, violation);
+        this.violation = violation;
     }
 
     public String code() {

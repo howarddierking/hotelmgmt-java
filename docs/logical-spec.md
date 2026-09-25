@@ -2,7 +2,7 @@
 
 **What must be true of any implementation of this model.**
 
-**Version 1.1.0.** Pinned by [`provenance.json`](../provenance.json); changing a
+**Version 1.2.0.** Pinned by [`provenance.json`](../provenance.json); changing a
 requirement id or its meaning is a version bump.
 
 This document names no technology. It sits between the event model — which says *what the
@@ -78,9 +78,9 @@ as a result requiring proof, not an assumption.
 
 ### INV-5 — Refused rules carry stable, transport-independent codes
 
-When the domain refuses a command, the refusal carries an identifier that is stable over time
-and survives whatever transport separates the decision from its caller. Callers branch on that
-identifier.
+When the domain refuses a command or a query, the refusal carries an identifier that is stable
+over time and survives whatever transport separates the decision from its caller. Callers branch
+on that identifier. Where the model names the error, the identifier is the model's error code.
 
 A refusal must be distinguishable from a programming error (INV-2) by the caller, without
 inspecting a message string.

@@ -34,7 +34,8 @@ Notable choices within it:
   handler's exception reaches the API with its Java type erased — a naive
   `catch (DomainRuleViolatedException)` never matches and every refused business rule becomes a
   500. The rule identity travels instead in Axon's serialisable exception `details` payload
-  (`RuleViolation`), which `HotelApi` reads back to produce a **409** with a clean message. This
+  (`RuleViolation`), which `HotelApi` reads back to produce a **409** (or, for a rule the request
+  alone breaks, a **422**) with a clean message. This
   was found by running it, not by reading about it; see
   [ADR-0002](0002-dynamic-consistency-boundaries.md) for why rejection is the normal path.
 

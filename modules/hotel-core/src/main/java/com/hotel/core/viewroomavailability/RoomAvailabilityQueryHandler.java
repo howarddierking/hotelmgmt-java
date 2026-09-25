@@ -1,5 +1,6 @@
 package com.hotel.core.viewroomavailability;
 
+import com.hotel.core.shared.InvalidStayDates;
 import org.axonframework.messaging.queryhandling.annotation.QueryHandler;
 
 import java.util.List;
@@ -29,8 +30,15 @@ record RoomAvailabilityQueryHandler(RoomAvailabilityRepository repository) {
 
     @QueryHandler
     FindAvailableRooms.Result handle(FindAvailableRooms query) {
+        // A stay is at least one night. Without this the count below reads 0 == 0 for a
+        // zero-night search, and every room in the hotel qualifies.
+        if (!query.checkOut().isAfter(query.checkIn())) {
+            throw new InvalidStayDates();
+        }
+
         Map<Integer, List<RoomAvailability>> availableNightsByRoom = repository
-                .nightsIn(query.checkIn(), query.checkOut(), query.roomType(), query.capacity())
+                .nightsIn(query.checkIn(), query.checkOut(),
+                        query.anyRoomType() ? null : query.roomType(), query.capacity())
                 .stream()
                 .filter(RoomAvailability::isAvailable)
                 // TreeMap: rooms come back in room-number order, so the screen is stable between

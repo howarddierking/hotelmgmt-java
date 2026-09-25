@@ -176,7 +176,9 @@ Four things that will bite you if you skip them:
   Commands are routed through Axon Server, so the exception the API catches has had its Java
   type erased in transit. `DomainRuleViolatedException` carries the rule identity in Axon's
   serialisable `details` payload, which is what survives — that is the only reason a rejected
-  rule comes back as a 409 rather than a 500.
+  rule comes back as a 409 or 422 rather than a 500. Pass the model's error code verbatim, and
+  say what the refusal is decided from: `HISTORY` when the boundary's events refuse it,
+  `REQUEST` when the command alone breaks the rule.
 - **`State` holds only what `decide` reads.** Here that is a single boolean — not a model of a
   guest. It is a projection built for one decision, and two slices folding the same event
   differently is correct, not duplication.
@@ -315,11 +317,16 @@ after the newer one.
 ### 4. The query, and the rule it turns on
 
 ```java
-public record FindAvailableRooms(@Nullable String roomType, int capacity,
+public record FindAvailableRooms(String roomType, int capacity,
                                  LocalDate checkIn, LocalDate checkOut) {
     public record Result(List<AvailableRoom> rooms) {}
 }
 ```
+
+Every field is required, as on a command: `roomType` is a room type or `Any`, and a blank value
+is a malformed search, not a request for Any. A rule the model refuses by name — here
+`invalid-stay-dates` — is thrown from the query handler as a `DomainRuleViolatedException`, like a
+command's, not guarded in the constructor.
 
 **State the condition positively**
 ([INV-9](logical-spec.md#inv-9--absence-of-derived-data-is-not-permission)). A room qualifies when
@@ -419,9 +426,11 @@ than the domain. The domain-side independence is already secured in `hotel-core`
    back. Any business rule appearing here is a rule the domain has lost.
 3. One line in `HotelApi.registerRoutes`.
 
-Error mapping is already handled centrally: `BadRequestException` → **400**,
-`DomainRuleViolatedException` → **409** with its stable `code`, anything else → **500**. Give
-every domain exception a `code` the UI can branch on, and never make the UI parse a message.
+Error mapping is already handled centrally: `BadRequestException` → **400** (with the model's
+code when it names one for the malformation), `DomainRuleViolatedException` → **409** when
+decided from history or **422** when decided from the request, with its stable `code`, and
+anything else → **500**. Give every domain exception the model's `code`, and never make the UI
+parse a message.
 
 ---
 

@@ -56,7 +56,7 @@ class RegisterTest {
     // Commands are total: every declared field carries a value. One test per field, because
     // the gate is uniform and mechanical — exactly what a generator should own. These assert
     // IllegalArgumentException, not a domain exception: a null field is a programming error,
-    // not a refused business rule, and must never surface as a 409.
+    // not a refused business rule, and must never surface as a 409 or 422.
 
     @Test
     void rejectsARegistrationWithNoName() {

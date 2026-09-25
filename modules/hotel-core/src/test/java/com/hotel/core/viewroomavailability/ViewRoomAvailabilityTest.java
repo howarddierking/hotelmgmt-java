@@ -2,6 +2,8 @@ package com.hotel.core.viewroomavailability;
 
 import com.hotel.core.events.AvailabilityRolled;
 import com.hotel.core.events.RoomBooked;
+import com.hotel.core.shared.DomainRuleViolatedException;
+import com.hotel.core.shared.InvalidStayDates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +14,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static com.hotel.core.shared.RoomTypes.ANY;
 
 /**
  * The view-room-availability slice, transcribed from the event model.
@@ -21,13 +24,14 @@ import static org.assertj.core.api.Assertions.tuple;
  * holding the same port. Feed one events, ask the other a question, assert on both the rows and
  * the answer.
  *
- * <p>Eight cases come from the model. Where a model test names only some fields (TR-3) the rest are
- * filled with the obviously-synthetic values below, and no assertion turns on one (TR-4) — note in
- * particular that when a case omits {@code roomType} the same synthetic type is used for both the
- * roll and the search, so nothing is excluded by a value the model never named.
+ * <p>The first section's cases come from the model, one per model test. Where a model test names
+ * only some fields (TR-3) the rest are filled with the obviously-synthetic values below, and no
+ * assertion turns on one (TR-4). The model's searches always name a {@code roomType} — a room
+ * type, or {@code Any} — so a synthetic type only ever appears on a roll that a search for
+ * {@code Any} will match whatever it is.
  *
- * <p>The cases after those eight are not in the model. They guard properties this binding must
- * hold whatever the model says: idempotence under replay, and the INV-9 inversion.
+ * <p>The cases after those are not in the model. They guard properties this binding must hold
+ * whatever the model says: idempotence under replay, the INV-9 inversion, and the INV-2 guards.
  */
 class ViewRoomAvailabilityTest {
 
@@ -76,7 +80,7 @@ class ViewRoomAvailabilityTest {
                 SYNTHETIC_BOOKING_ID, 101, SYNTHETIC_EMAIL,
                 LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12"), SYNTHETIC_BOOKED_AT));
 
-        var result = search(SYNTHETIC_ROOM_TYPE, 2, "2026-09-11", "2026-09-13");
+        var result = search(ANY, 2, "2026-09-11", "2026-09-13");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -91,7 +95,7 @@ class ViewRoomAvailabilityTest {
                 SYNTHETIC_BOOKING_ID, 101, SYNTHETIC_EMAIL,
                 LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12"), SYNTHETIC_BOOKED_AT));
 
-        var result = search(SYNTHETIC_ROOM_TYPE, 2, "2026-09-12", "2026-09-14");
+        var result = search(ANY, 2, "2026-09-12", "2026-09-14");
 
         assertThat(repository.find(101, LocalDate.parse("2026-09-12")).orElseThrow().isAvailable())
                 .isTrue();
@@ -106,7 +110,7 @@ class ViewRoomAvailabilityTest {
                 101, SYNTHETIC_ROOM_TYPE, 2,
                 LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
 
-        var result = search(SYNTHETIC_ROOM_TYPE, 2, "2027-03-01", "2027-03-04");
+        var result = search(ANY, 2, "2027-03-01", "2027-03-04");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -118,7 +122,7 @@ class ViewRoomAvailabilityTest {
                 101, SYNTHETIC_ROOM_TYPE, 2,
                 LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
 
-        var result = search(SYNTHETIC_ROOM_TYPE, 2, "2027-02-20", "2027-02-24");
+        var result = search(ANY, 2, "2027-02-20", "2027-02-24");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -129,7 +133,7 @@ class ViewRoomAvailabilityTest {
                 101, SYNTHETIC_ROOM_TYPE, 2,
                 LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
 
-        var result = search(SYNTHETIC_ROOM_TYPE, 2, "2026-08-20", "2026-08-22");
+        var result = search(ANY, 2, "2026-08-20", "2026-08-22");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -140,7 +144,7 @@ class ViewRoomAvailabilityTest {
                 101, "double", 2,
                 LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
 
-        var result = search("double", 4, "2026-09-10", "2026-09-12");
+        var result = search(ANY, 4, "2026-09-10", "2026-09-12");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -152,6 +156,102 @@ class ViewRoomAvailabilityTest {
                 LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
 
         var result = search("suite", 2, "2026-09-10", "2026-09-12");
+
+        assertThat(result.rooms()).isEmpty();
+    }
+
+    @Test
+    void refusesASearchWhoseCheckOutIsTheSameDayAsCheckIn() {
+        projection.on(new AvailabilityRolled(
+                101, "double", 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+
+        assertThatThrownBy(() -> search(ANY, 2, "2026-09-10", "2026-09-10"))
+                .isInstanceOf(InvalidStayDates.class)
+                .satisfies(refused -> assertThat(DomainRuleViolatedException.violationOf(refused).code())
+                        .isEqualTo("invalid-stay-dates"));
+    }
+
+    @Test
+    void refusesASearchWhoseCheckOutIsBeforeCheckIn() {
+        projection.on(new AvailabilityRolled(
+                101, "double", 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+
+        assertThatThrownBy(() -> search(ANY, 2, "2026-09-12", "2026-09-10"))
+                .isInstanceOf(InvalidStayDates.class)
+                .satisfies(refused -> assertThat(DomainRuleViolatedException.violationOf(refused).code())
+                        .isEqualTo("invalid-stay-dates"));
+    }
+
+    @Test
+    void offersRoomsOfEveryTypeWhenTheSearchAsksForAny() {
+        projection.on(new AvailabilityRolled(
+                101, "Double", 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+        projection.on(new AvailabilityRolled(
+                201, "Suite", 4,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+
+        var result = search(ANY, 2, "2026-09-10", "2026-09-11");
+
+        assertThat(result.rooms())
+                .extracting(AvailableRoom::roomNumber, AvailableRoom::roomType)
+                .containsExactly(tuple(101, "Double"), tuple(201, "Suite"));
+    }
+
+    @Test
+    void offersOnlyRoomsOfTheNamedTypeWhenTheSearchNamesOne() {
+        projection.on(new AvailabilityRolled(
+                101, "Double", 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+        projection.on(new AvailabilityRolled(
+                201, "Suite", 4,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+
+        var result = search("Suite", 2, "2026-09-10", "2026-09-11");
+
+        assertThat(result.rooms())
+                .extracting(AvailableRoom::roomNumber, AvailableRoom::roomType)
+                .containsExactly(tuple(201, "Suite"));
+    }
+
+    /**
+     * The model names this {@code room-type-required}. Under INV-2 a missing field is a programming
+     * error rather than a refusal, so it cannot be built at all; the HTTP edge reports it as a 400
+     * carrying the model's code.
+     */
+    @Test
+    void refusesASearchWithNoRoomType() {
+        assertThatThrownBy(() -> new FindAvailableRooms(
+                null, 2, LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("roomType");
+    }
+
+    @Test
+    void offersARoomForAStayWhoseLastNightIsTheRolledThroughNight() {
+        projection.on(new AvailabilityRolled(
+                101, SYNTHETIC_ROOM_TYPE, 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+
+        var result = search(ANY, 2, "2027-02-20", "2027-02-22");
+
+        assertThat(repository.find(101, LocalDate.parse("2027-02-20")).orElseThrow().isAvailable()).isTrue();
+        assertThat(repository.find(101, LocalDate.parse("2027-02-21")).orElseThrow().isAvailable()).isTrue();
+        assertThat(result.rooms()).extracting(AvailableRoom::roomNumber).containsExactly(101);
+    }
+
+    @Test
+    void offersNothingForNightsALaterRollMovedTheCalendarPast() {
+        projection.on(new AvailabilityRolled(
+                101, SYNTHETIC_ROOM_TYPE, 2,
+                LocalDate.parse("2026-08-25"), LocalDate.parse("2027-02-21"), SYNTHETIC_ROLLED_AT));
+        projection.on(new AvailabilityRolled(
+                101, SYNTHETIC_ROOM_TYPE, 2,
+                LocalDate.parse("2026-09-01"), LocalDate.parse("2027-02-28"), SYNTHETIC_ROLLED_AT));
+
+        var result = search(ANY, 2, "2026-08-26", "2026-08-28");
 
         assertThat(result.rooms()).isEmpty();
     }
@@ -282,45 +382,14 @@ class ViewRoomAvailabilityTest {
         assertThat(result.rooms()).extracting(AvailableRoom::roomNumber).containsExactly(102);
     }
 
-    /**
-     * The deliberate extension beyond the model: a blank room type means "any type". The Booking
-     * Screen declares {@code roomType}, so the model as written would require it — this behaviour
-     * is raised against the model rather than assumed to be there.
-     */
-    @Test
-    void offersEveryTypeWhenNoRoomTypeIsGiven() {
-        projection.on(new AvailabilityRolled(
-                101, "double", 2,
-                LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12"), SYNTHETIC_ROLLED_AT));
-        projection.on(new AvailabilityRolled(
-                102, "suite", 2,
-                LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12"), SYNTHETIC_ROLLED_AT));
-
-        var result = search(null, 2, "2026-09-10", "2026-09-12");
-
-        assertThat(result.rooms()).extracting(AvailableRoom::roomNumber).containsExactly(101, 102);
-    }
-
     // ------------------------------------------------------------------------- query guards
 
-    /**
-     * The model's gap, guarded rather than resolved. Stated as a count, a zero-night stay is
-     * satisfied by every room in the hotel — including rooms with no rows at all.
-     */
     @Test
-    void rejectsASearchThatAsksForNoNights() {
+    void rejectsASearchWithABlankRoomType() {
         assertThatThrownBy(() -> new FindAvailableRooms(
-                SYNTHETIC_ROOM_TYPE, 2, LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-10")))
+                "  ", 2, LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("checkOut");
-    }
-
-    @Test
-    void rejectsASearchThatChecksOutBeforeItChecksIn() {
-        assertThatThrownBy(() -> new FindAvailableRooms(
-                SYNTHETIC_ROOM_TYPE, 2, LocalDate.parse("2026-09-12"), LocalDate.parse("2026-09-10")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("checkOut");
+                .hasMessageContaining("roomType");
     }
 
     @Test

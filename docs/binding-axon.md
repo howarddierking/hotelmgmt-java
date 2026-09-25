@@ -106,7 +106,7 @@ com.hotel.core
 │   ├── HotelTags.java              every event tag key, in one place
 │   ├── Require.java                the command-totality guards
 │   ├── DomainRuleViolatedException base type for "the business said no"
-│   └── RuleViolation.java          what survives the trip back across the command bus
+│   └── RuleViolation.java          what survives the trip back across the command or query bus
 ├── register/                       ← a write slice
 │   ├── Register.java                  the command
 │   ├── RegisterCommandHandler         handler + @EventSourcedEntity + criteria
@@ -191,7 +191,7 @@ while registering `ada@example.com` and `grace@example.com` never contend at all
 | [INV-2](logical-spec.md#inv-2--commands-are-total) | `Require.text` / `Require.present` in each command's compact constructor — see §5. |
 | [INV-3](logical-spec.md#inv-3--a-consistency-boundary-is-as-narrow-as-the-decision-requires) | The `@EventCriteriaBuilder` method, kept to the minimum tags and event types. |
 | [INV-4](logical-spec.md#inv-4--selectable-fields-are-tagged-and-tag-keys-are-declared-vocabulary) | `@EventTag` on selectable components; keys declared in `HotelTags`, never inline. |
-| [INV-5](logical-spec.md#inv-5--refused-rules-carry-stable-transport-independent-codes) | `DomainRuleViolatedException` + `RuleViolation` — see §5 for why the base type matters over gRPC. |
+| [INV-5](logical-spec.md#inv-5--refused-rules-carry-stable-transport-independent-codes) | `DomainRuleViolatedException` + `RuleViolation`, thrown from command and query handlers alike — see §5 for why the base type matters over gRPC. Codes are the model's error codes verbatim. |
 | [INV-6](logical-spec.md#inv-6--events-are-the-system-of-record-everything-else-is-derived) | Axon Server holds events; PostgreSQL holds only derived state — see §8. |
 | [INV-7](logical-spec.md#inv-7--model-elements-are-observable-under-their-model-names) | `OpenTelemetrySpanFactory` tags every span with `axon.message.type` — see §7. |
 | [INV-8](logical-spec.md#inv-8--a-slice-is-not-part-of-an-entity) | `hotel-core` is a flat list of slice directories — see §3. |
@@ -246,8 +246,12 @@ from it, and they are permanent:
 **Two things are already true of the write path:**
 
 - **If the append's condition fails**, Axon retries or surfaces a conflict. A refused domain
-  rule surfaces as a `DomainRuleViolatedException`, which `hotel-api` maps to **409 Conflict**
-  with a stable machine-readable `code` — `guest.already-registered` for the rule above.
+  rule surfaces as a `DomainRuleViolatedException` carrying the model's error code —
+  `guest-already-registered` for the rule above. `hotel-api` maps it by what the refusal was
+  decided from: **409 Conflict** when past events refuse the request, as a consistency check
+  does, and **422 Unprocessable Content** when the request alone breaks the rule, whatever has
+  happened (`room-type-reserved`, `invalid-stay-dates`). `RuleViolation.decidedFrom` carries
+  that distinction across the bus.
 - **The command bus is a process boundary, even locally.** Steps 2–4 go through Axon Server, so
   a handler's exception comes back with its Java type erased. The rule identity travels in
   Axon's serialisable exception `details` payload instead — which is why
@@ -342,7 +346,9 @@ Three Java-specific consequences worth stating:
   constructor; a command is a value in exactly the same sense.
 - **`IllegalArgumentException`, never `DomainRuleViolatedException`.** This is the INV-2/INV-5
   separation in Java terms: a null field is a 400 at the edge and a bug anywhere else, and must
-  never surface as a 409.
+  never surface as a 409 or 422. Where the model names a code for a missing field — the Booking
+  Screen's `room-type-required` — the edge's 400 carries that code, but the domain still treats
+  the field as a programming error, not a refusal.
 
 **One rejection test per command field**, per
 [TR-4](logical-spec.md#tr-4--fill-omitted-fields-with-synthetic-values-and-never-assert-on-them):

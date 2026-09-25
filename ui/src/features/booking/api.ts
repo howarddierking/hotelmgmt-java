@@ -4,9 +4,12 @@ export interface AvailabilitySearch {
   checkIn: string
   checkOut: string
   capacity: number
-  /** Blank means any type. Not something the model declares — see BookingPage. */
-  roomType?: string
+  /** A room type, or ANY_ROOM_TYPE. Required: there is no default. */
+  roomType: string
 }
+
+/** The Booking Screen's explicit "rooms of any type" choice. The server reserves it; see RoomTypes. */
+export const ANY_ROOM_TYPE = 'Any'
 
 export interface AvailableRoom {
   roomNumber: number
@@ -21,13 +24,11 @@ export interface AvailabilityResponse {
 export const bookingApi = {
   search: (search: AvailabilitySearch) => {
     const params = new URLSearchParams({
+      roomType: search.roomType.trim(),
       checkIn: search.checkIn,
       checkOut: search.checkOut,
       capacity: String(search.capacity),
     })
-    if (search.roomType?.trim()) {
-      params.set('roomType', search.roomType.trim())
-    }
     return api.get<AvailabilityResponse>(`/api/rooms/availability?${params}`)
   },
 }

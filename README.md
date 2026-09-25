@@ -44,7 +44,7 @@ curl -X POST localhost:7070/api/registrations \
 ```
 
 Posting the same email a second time returns **409 Conflict** with
-`"code":"guest.already-registered"` — that is the Dynamic Consistency Boundary refusing a
+`"code":"guest-already-registered"` — that is the Dynamic Consistency Boundary refusing a
 duplicate, with no aggregate involved and no contention with any other address.
 
 ### What is running where

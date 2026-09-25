@@ -11,7 +11,11 @@ export interface ProblemDetail {
   title: string
   status: number
   detail?: string
-  /** Stable domain rule identifier, e.g. "room.number-already-registered". Branch on this. */
+  /**
+   * The model's error code, e.g. "room-already-exists". Branch on this. A 409 means past events
+   * refused the request, a 422 means the request alone breaks a rule, and a 400 means it was
+   * malformed.
+   */
   code?: string
 }
 

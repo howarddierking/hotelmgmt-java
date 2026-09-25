@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError } from '../../api/client'
-import { bookingApi, type AvailableRoom } from './api'
+import { ANY_ROOM_TYPE, bookingApi, type AvailableRoom } from './api'
 
 /**
  * The UI half of the `view_room_availability` slice: the Guest's Booking Screen.
@@ -18,12 +18,13 @@ export function BookingPage() {
   const [checkIn, setCheckIn] = useState('')
   const [checkOut, setCheckOut] = useState('')
   const [capacity, setCapacity] = useState('2')
-  const [roomType, setRoomType] = useState('')
+  const [roomType, setRoomType] = useState(ANY_ROOM_TYPE)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rooms, setRooms] = useState<AvailableRoom[] | null>(null)
 
-  const complete = checkIn !== '' && checkOut !== '' && capacity.trim() !== ''
+  const complete =
+    checkIn !== '' && checkOut !== '' && capacity.trim() !== '' && roomType.trim() !== ''
   const datesOrdered = checkIn !== '' && checkOut !== '' && checkOut > checkIn
 
   async function onSubmit(event: React.FormEvent) {
@@ -75,15 +76,21 @@ export function BookingPage() {
           </label>
           <label>
             {/*
-              The model declares roomType on the Booking Screen and says nothing about leaving it
-              out, so "any type" is a deliberate extension raised against the model.
+              Required, and never blank: "Any" is an explicit choice, not what an empty field means.
+              It starts selected because it is the likeliest search, not because it is a default the
+              server fills in.
             */}
             Room type
             <input
+              list="room-type-choices"
               value={roomType}
               onChange={(e) => setRoomType(e.target.value)}
-              placeholder="Any type"
+              placeholder="A room type, or Any"
+              required
             />
+            <datalist id="room-type-choices">
+              <option value={ANY_ROOM_TYPE} />
+            </datalist>
           </label>
           <button type="submit" disabled={searching || !complete || !datesOrdered}>
             {searching ? 'Searching…' : 'Search'}

@@ -99,16 +99,22 @@ public final class HotelApi implements AutoCloseable {
 
             BadRequestException badRequest = findCause(exception, BadRequestException.class);
             if (badRequest != null) {
-                ctx.status(400).json(ProblemDetail.of(400, "Bad Request", badRequest.getMessage(), null));
+                ctx.status(400).json(ProblemDetail.of(400, "Bad Request", badRequest.getMessage(), badRequest.code()));
                 return;
             }
 
             RuleViolation violation = DomainRuleViolatedException.violationOf(exception);
             if (violation != null) {
                 // 409: the request was well-formed but conflicts with the current state of the
-                // system — exactly what a DCB consistency check rejects.
-                ctx.status(409)
-                   .json(ProblemDetail.of(409, "Conflict", violation.message(), violation.code()));
+                // system — exactly what a DCB consistency check rejects. 422: the request alone
+                // breaks the rule, and would be refused whatever had happened before.
+                int status = switch (violation.decidedFrom()) {
+                    case HISTORY -> 409;
+                    case REQUEST -> 422;
+                };
+                String title = status == 409 ? "Conflict" : "Unprocessable Content";
+                ctx.status(status)
+                   .json(ProblemDetail.of(status, title, violation.message(), violation.code()));
                 return;
             }
 

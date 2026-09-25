@@ -8,7 +8,6 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
 import org.axonframework.messaging.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.queryhandling.gateway.QueryGateway;
-import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -24,10 +23,14 @@ import java.time.format.DateTimeParseException;
  * already enforced (INV-9).
  *
  * <p>What <em>is</em> checked is the shape of the request, so the domain's own guards never have
- * to serve as a caller-facing error. A search with {@code checkOut} on or before {@code checkIn}
- * would throw {@link IllegalArgumentException} inside {@link FindAvailableRooms} — a 500, and
- * correctly so, since by then it is a programming error. Rejecting it here makes it a 400 with a
- * message instead.
+ * to serve as a caller-facing error: a missing field would throw {@link IllegalArgumentException}
+ * inside the command or query — a 500, and correctly so, since by then it is a programming error.
+ * Rejecting it here makes it a 400 with a message instead.
+ *
+ * <p>Dates in the wrong order are not shape. A search with {@code checkOut} on or before
+ * {@code checkIn} is refused by the domain as {@code invalid-stay-dates} (a 422), so it is
+ * deliberately <em>not</em> checked here — a check here would answer first with a different status
+ * and no code.
  */
 public final class RoomRoutes {
 
@@ -55,17 +58,11 @@ public final class RoomRoutes {
         });
 
         routes.get("/api/rooms/availability", ctx -> {
-            LocalDate checkIn = requiredDate(ctx, "checkIn");
-            LocalDate checkOut = requiredDate(ctx, "checkOut");
-            if (!checkOut.isAfter(checkIn)) {
-                throw new BadRequestException("checkOut must be after checkIn");
-            }
-
             var query = new FindAvailableRooms(
-                    optionalRoomType(ctx),
+                    requiredRoomType(ctx),
                     requiredCapacity(ctx),
-                    checkIn,
-                    checkOut);
+                    requiredDate(ctx, "checkIn"),
+                    requiredDate(ctx, "checkOut"));
 
             var result = queryGateway.query(query, FindAvailableRooms.Result.class).join();
 
@@ -124,12 +121,14 @@ public final class RoomRoutes {
     }
 
     /**
-     * Absent or blank means "any type". That is an affordance the model does not declare — the
-     * Booking Screen lists {@code roomType} as a field — and is raised against the model rather
-     * than treated as something the model already said (TR-1).
+     * A room type, or {@code Any}. Absent or blank does not mean Any: it is a malformed search, and
+     * the model's {@code room-type-required} code rides on the 400 so the screen can say why.
      */
-    private static @Nullable String optionalRoomType(Context ctx) {
+    private static String requiredRoomType(Context ctx) {
         String value = ctx.queryParam("roomType");
-        return (value == null || value.isBlank()) ? null : value.trim();
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException("Choose a room type, or Any", "room-type-required");
+        }
+        return value.trim();
     }
 }

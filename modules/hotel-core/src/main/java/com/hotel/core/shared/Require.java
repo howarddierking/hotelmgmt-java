@@ -16,7 +16,7 @@ package com.hotel.core.shared;
  * <p>These throw {@link IllegalArgumentException}, deliberately <em>not</em>
  * {@link DomainRuleViolatedException}. A null field is a programming error, not a refused
  * business rule: it is a 400 at the edge and a bug anywhere else, and must never surface as a
- * 409.
+ * 409 or 422.
  */
 public final class Require {
 

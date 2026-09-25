@@ -2,6 +2,7 @@ package com.hotel.core.addroom;
 
 import com.hotel.core.events.RoomAdded;
 import com.hotel.core.shared.HotelTags;
+import com.hotel.core.shared.RoomTypes;
 import org.axonframework.eventsourcing.annotation.EventCriteriaBuilder;
 import org.axonframework.eventsourcing.annotation.EventSourcedEntity;
 import org.axonframework.eventsourcing.annotation.EventSourcingHandler;
@@ -34,6 +35,9 @@ class AddRoomCommandHandler {
     }
 
     private List<RoomAdded> decide(AddRoom command, @Nullable State state) {
+        if (RoomTypes.isAny(command.roomType())) {
+            throw new RoomTypeReserved();
+        }
         if (state != null && state.added) {
             throw new RoomAlreadyExists();
         }

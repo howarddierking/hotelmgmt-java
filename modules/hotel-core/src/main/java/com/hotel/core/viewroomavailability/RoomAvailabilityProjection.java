@@ -37,8 +37,8 @@ class RoomAvailabilityProjection {
     /**
      * Seeds one row per night of the rolled window and drops the nights that have passed.
      *
-     * <p>{@code throughNight} is inclusive — the model names it "through" and states no exclusive
-     * end. The trim is what keeps the table bounded: without it, every night ever rolled would
+     * <p>{@code throughNight} is inclusive, and a roll drops the room's nights before
+     * {@code fromNight} — both as the model specifies. The trim is what keeps the table bounded: without it, every night ever rolled would
      * accumulate, and a search for a stay in the past would start matching rooms again.
      */
     @EventHandler

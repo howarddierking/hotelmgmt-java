@@ -42,8 +42,8 @@ export function RoomManagementPage() {
       setFloor('')
       setCapacity('')
     } catch (e) {
-      // A refused domain rule arrives as a 409 carrying a stable `code`. Showing the server's
-      // message keeps the rule in one place instead of restating it in the UI.
+      // A refused domain rule arrives as a 409 or 422 carrying a stable `code`. Showing the
+      // server's message keeps the rule in one place instead of restating it in the UI.
       setError(e instanceof ApiError ? e.message : 'Could not add the room')
     } finally {
       setSubmitting(false)

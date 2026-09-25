@@ -2,6 +2,7 @@ package com.hotel.core.addroom;
 
 import com.hotel.core.HotelTestFixture;
 import com.hotel.core.events.RoomAdded;
+import com.hotel.core.shared.DomainRuleViolatedException;
 import org.axonframework.test.fixture.AxonTestFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +82,30 @@ class AddRoomTest {
                .then()
                .exceptionSatisfies(exception -> assertThat(exception)
                        .hasMessageContaining("A room with that number already exists"));
+    }
+
+    @Test
+    void rejectsARoomTypeOfAny() {
+        fixture.given()
+               .noPriorActivity()
+               .when()
+               .command(new AddRoom(101, SYNTHETIC_FLOOR, "any", SYNTHETIC_CAPACITY))
+               .then()
+               .noEvents()
+               .exceptionSatisfies(exception -> assertThat(DomainRuleViolatedException.violationOf(exception).code())
+                       .isEqualTo("room-type-reserved"));
+    }
+
+    @Test
+    void rejectsARoomTypeOfANY() {
+        fixture.given()
+               .noPriorActivity()
+               .when()
+               .command(new AddRoom(101, SYNTHETIC_FLOOR, "ANY", SYNTHETIC_CAPACITY))
+               .then()
+               .noEvents()
+               .exceptionSatisfies(exception -> assertThat(DomainRuleViolatedException.violationOf(exception).code())
+                       .isEqualTo("room-type-reserved"));
     }
 
     // Commands are total (INV-2). The numeric fields are primitives and cannot be null, so
