@@ -5,6 +5,7 @@ import com.hotel.core.bookroom.BookRoomConfiguration;
 import com.hotel.core.register.RegisterConfiguration;
 import com.hotel.core.shared.ModelSlice;
 import com.hotel.core.viewroomavailability.ViewRoomAvailabilityConfiguration;
+import com.hotel.core.viewroominventory.ViewRoomInventoryConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 
 import java.util.List;
@@ -28,6 +29,7 @@ public final class HotelDomainConfiguration {
         configurer = AddRoomConfiguration.configure(configurer);
         configurer = ViewRoomAvailabilityConfiguration.configure(configurer);
         configurer = BookRoomConfiguration.configure(configurer);
+        configurer = ViewRoomInventoryConfiguration.configure(configurer);
         return configurer;
     }
 
@@ -37,7 +39,8 @@ public final class HotelDomainConfiguration {
                 RegisterConfiguration.SLICE,
                 AddRoomConfiguration.SLICE,
                 ViewRoomAvailabilityConfiguration.SLICE,
-                BookRoomConfiguration.SLICE);
+                BookRoomConfiguration.SLICE,
+                ViewRoomInventoryConfiguration.SLICE);
     }
 
     private HotelDomainConfiguration() {

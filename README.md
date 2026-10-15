@@ -12,6 +12,7 @@ implemented so far:
 | `add_room` | Command | Puts a room into inventory, at most one per room number |
 | `view_room_availability` | View | Answers "which rooms are free for these dates?" from a projection |
 | `book_room` | Command | Books a room for a registered guest, unless a live booking overlaps the stay |
+| `view_room_inventory` | View | Lists every room on the Room Management screen, so a duplicate is easy to spot |
 
 Further slices are added by following [docs/adding-a-slice.md](docs/adding-a-slice.md); which
 slices exist at all is decided in the event model, not here.

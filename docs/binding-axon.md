@@ -125,6 +125,7 @@ com.hotel.core
 │   ├── AvailableRoom.java             what the query answers with
 │   ├── RoomAvailabilityQueryHandler   the rule the query turns on
 │   └── ViewRoomAvailabilityConfiguration
+├── viewroominventory/              ← a read slice, the same shape
 └── HotelDomainConfiguration        one line per slice, flat
 ```
 
@@ -500,12 +501,24 @@ in concrete stores: the event history is authoritative, everything else is rebui
 Postgres is a cache with SQL access. Axon Server is the system of record. Back them up
 accordingly.
 
-There is one read model today: `room_availability`, one row per room per night, owned by the
-`view_room_availability` slice and created by `V1__room_availability.sql`. Dropping it costs a
-replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
+There are two read models today, each owned by one slice and created by its own migration:
+
+| Table | Slice | Migration | Grain |
+|---|---|---|---|
+| `room_availability` | `view_room_availability` | `V1__room_availability.sql` | one row per room per night |
+| `room_inventory` | `view_room_inventory` | `V2__room_inventory.sql` | one row per room |
+
+Dropping either costs a replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
 Flyway's control — Axon owns that DDL and creates it at startup.
 
-The table is empty in a running system today, because the slice that writes `Availability Rolled`
+**A screen that writes and then reads has to allow for the lag.** The Room Management screen adds
+a room and lists the inventory, and the inventory's projection runs a few milliseconds after the
+append. So a re-read straight after a successful Add Room can miss the new room. A 201 means the
+room exists, so the screen lists it at once and keeps listing it until a re-read of the inventory
+includes it. It never shows a room the system has not accepted, and a re-read that arrives early
+never makes one disappear.
+
+`room_availability` is empty in a running system today, because the slice that writes `Availability Rolled`
 — `roll_availability` — is not implemented yet, and `Room Booked` only marks nights that a roll has
 already seeded. The read side of the model was built first on purpose: it is what says what those
 events have to carry.

@@ -1,7 +1,9 @@
 package com.hotel.persistence;
 
 import com.hotel.core.viewroomavailability.RoomAvailabilityRepository;
+import com.hotel.core.viewroominventory.RoomInventoryRepository;
 import com.hotel.persistence.viewroomavailability.JdbcRoomAvailabilityRepository;
+import com.hotel.persistence.viewroominventory.JdbcRoomInventoryRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.axonframework.conversion.GeneralConverter;
@@ -69,6 +71,8 @@ public final class PersistenceConfiguration {
                 // Read-model adapters. One line per read slice that needs storage.
                 .registerComponent(RoomAvailabilityRepository.class,
                                    cfg -> new JdbcRoomAvailabilityRepository(dataSource))
+                .registerComponent(RoomInventoryRepository.class,
+                                   cfg -> new JdbcRoomInventoryRepository(dataSource))
         );
     }
 

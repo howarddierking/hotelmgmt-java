@@ -3,6 +3,7 @@ package com.hotel.api.room;
 import com.hotel.api.BadRequestException;
 import com.hotel.core.addroom.AddRoom;
 import com.hotel.core.viewroomavailability.FindAvailableRooms;
+import com.hotel.core.viewroominventory.ListRoomInventory;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -13,8 +14,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
 /**
- * HTTP surface for room inventory and availability — the delivery side of the {@code addroom} and
- * {@code view_room_availability} slices.
+ * HTTP surface for room inventory and availability — the delivery side of the {@code addroom},
+ * {@code view_room_inventory} and {@code view_room_availability} slices.
  *
  * <p>Shape validation only. "Is this room number taken?" is not asked here: that is the write
  * slice's consistency boundary, and checking a read model first would be a race, not a rule.
@@ -55,6 +56,11 @@ public final class RoomRoutes {
 
             ctx.status(HttpStatus.CREATED)
                .json(new RoomDtos.AddRoomResponse(request.roomNumber()));
+        });
+
+        routes.get("/api/rooms", ctx -> {
+            var result = queryGateway.query(new ListRoomInventory(), ListRoomInventory.Result.class).join();
+            ctx.json(RoomDtos.RoomInventoryResponse.from(result.rooms()));
         });
 
         routes.get("/api/rooms/availability", ctx -> {

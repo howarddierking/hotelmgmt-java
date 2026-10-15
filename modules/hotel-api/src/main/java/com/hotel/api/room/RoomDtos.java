@@ -1,6 +1,7 @@
 package com.hotel.api.room;
 
 import com.hotel.core.viewroomavailability.AvailableRoom;
+import com.hotel.core.viewroominventory.RoomInventoryEntry;
 
 import java.util.List;
 
@@ -45,6 +46,20 @@ final class RoomDtos {
     }
 
     record AvailableRoomEntry(int roomNumber, String roomType, int capacity) {
+    }
+
+    /** The Room Management screen's inventory, wrapped for the same reason as the availability answer. */
+    record RoomInventoryResponse(List<RoomInventoryItem> rooms) {
+
+        static RoomInventoryResponse from(List<RoomInventoryEntry> rooms) {
+            return new RoomInventoryResponse(rooms.stream()
+                    .map(room -> new RoomInventoryItem(
+                            room.roomNumber(), room.floor(), room.roomType(), room.capacity()))
+                    .toList());
+        }
+    }
+
+    record RoomInventoryItem(int roomNumber, int floor, String roomType, int capacity) {
     }
 
     private RoomDtos() {

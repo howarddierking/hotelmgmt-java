@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../../api/client'
-import { roomsApi } from './api'
+import { roomsApi, type InventoryRoom } from './api'
 
 /**
- * The UI half of the `add_room` slice: the Manager's Room Management form.
+ * The UI half of the `add_room` and `view_room_inventory` slices: the Manager's Room Management
+ * screen, with the form for adding a room above the inventory of rooms that exist.
  *
- * <p>There is no room list, because there is no read model yet — the model has slices that
- * project room availability and cleaning schedules, but none of them is implemented. When one
- * is, note that a write returns as soon as the event is durable while the projection catches
- * up asynchronously.
+ * The inventory is a read model, updated by a projection a few milliseconds after Add Room's event
+ * is stored, so re-reading it straight after a successful add can miss the new room. A 201 means
+ * the room exists, so the screen lists it at once. It keeps listing it until a re-read of the
+ * inventory includes it, so a re-read that lands before the projection catches up never makes
+ * it disappear.
  */
 export function RoomManagementPage() {
   const [roomNumber, setRoomNumber] = useState('')
@@ -18,6 +20,34 @@ export function RoomManagementPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<number | null>(null)
+  const [inventory, setInventory] = useState<InventoryRoom[] | null>(null)
+  const [justAdded, setJustAdded] = useState<InventoryRoom[]>([])
+  const [inventoryError, setInventoryError] = useState<string | null>(null)
+
+  const loadInventory = useCallback(async () => {
+    try {
+      const result = await roomsApi.list()
+      setInventory(result.rooms)
+      setJustAdded((pending) =>
+        pending.filter((room) => !result.rooms.some((r) => r.roomNumber === room.roomNumber)),
+      )
+      setInventoryError(null)
+    } catch (e) {
+      setInventoryError(e instanceof ApiError ? e.message : 'Could not load the rooms')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadInventory()
+  }, [loadInventory])
+
+  const rooms =
+    inventory === null
+      ? null
+      : [
+          ...inventory,
+          ...justAdded.filter((room) => !inventory.some((r) => r.roomNumber === room.roomNumber)),
+        ].sort((a, b) => a.roomNumber - b.roomNumber)
 
   const complete =
     roomNumber.trim() !== '' &&
@@ -38,6 +68,16 @@ export function RoomManagementPage() {
         capacity: Number(capacity),
       })
       setAdded(result.roomNumber)
+      setJustAdded((pending) => [
+        ...pending,
+        {
+          roomNumber: result.roomNumber,
+          floor: Number(floor),
+          roomType: roomType.trim(),
+          capacity: Number(capacity),
+        },
+      ])
+      void loadInventory()
       setRoomNumber('')
       setFloor('')
       setCapacity('')
@@ -104,6 +144,37 @@ export function RoomManagementPage() {
         </form>
         {error && <p className="error">{error}</p>}
         {added !== null && <p className="success">Added room {added}</p>}
+      </section>
+
+      <section className="card">
+        <h2>Rooms</h2>
+        {inventoryError && <p className="error">{inventoryError}</p>}
+        {rooms === null ? (
+          !inventoryError && <p className="muted">Loading rooms…</p>
+        ) : rooms.length === 0 ? (
+          <p className="muted">No rooms have been added.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Floor</th>
+                <th>Type</th>
+                <th>Sleeps</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rooms.map((room) => (
+                <tr key={room.roomNumber}>
+                  <td>{room.roomNumber}</td>
+                  <td>{room.floor}</td>
+                  <td>{room.roomType}</td>
+                  <td>{room.capacity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     </main>
   )
