@@ -32,9 +32,13 @@ services:
       AXONIQ_AXONSERVER_OTLP_ENABLED: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       OTEL_SERVICE_NAME: axonserver
+    # All three directories must survive the container. /axonserver/log is the replication
+    # log: lose it while keeping data, and Axon Server refuses to start ("Last applied index
+    # ... is higher than last log index 0") the next time the container is recreated.
     volumes:
       - axonserver-data:/axonserver/data
       - axonserver-events:/axonserver/events
+      - axonserver-log:/axonserver/log
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8024/actuator/health || exit 1"]
       interval: 5s
@@ -136,5 +140,6 @@ services:
 volumes:
   axonserver-data:
   axonserver-events:
+  axonserver-log:
   postgres-data:
   redpanda-data:
