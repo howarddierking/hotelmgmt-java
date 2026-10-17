@@ -19,10 +19,6 @@ public final class RollAvailabilityConfiguration {
     public static final ModelSlice SLICE =
             ModelSlice.handling("roll_availability", "Roll Availability", RollAvailability.class);
 
-    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
-        return configure(configurer, Clock.systemUTC());
-    }
-
     /** Where {@code rolledAt} comes from. Tests fix it. */
     public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer, Clock clock) {
         var entity = EventSourcedEntityModule

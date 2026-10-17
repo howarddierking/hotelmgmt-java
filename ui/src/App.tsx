@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RegistrationPage } from './features/registration/RegistrationPage'
 import { RoomManagementPage } from './features/rooms/RoomManagementPage'
 import { BookingPage } from './features/booking/BookingPage'
+import { CheckInPage } from './features/checkin/CheckInPage'
 
 /**
  * One entry per implemented slice that has a UI in the model. No router: a tab switch says exactly
@@ -12,6 +13,7 @@ const SLICES = [
   { id: 'register', label: 'Register', render: () => <RegistrationPage /> },
   { id: 'rooms', label: 'Room Management', render: () => <RoomManagementPage /> },
   { id: 'booking', label: 'Booking', render: () => <BookingPage /> },
+  { id: 'check-in', label: 'Check-in', render: () => <CheckInPage /> },
 ] as const
 
 export function App() {

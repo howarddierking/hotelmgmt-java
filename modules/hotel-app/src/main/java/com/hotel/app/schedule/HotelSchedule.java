@@ -46,11 +46,13 @@ public final class HotelSchedule implements AutoCloseable {
     private final ScheduledExecutorService executor =
             Executors.newSingleThreadScheduledExecutor(runnable -> new Thread(runnable, "hotel-schedule"));
 
-    public HotelSchedule(ScheduleSettings settings, WeekElapsedTranslation weekElapsed, AvailabilityMaintainer maintainer) {
+    /** @param clock the hotel's clock, in {@code settings.timeZone()}; the same one the domain gets. */
+    public HotelSchedule(ScheduleSettings settings, Clock clock,
+                         WeekElapsedTranslation weekElapsed, AvailabilityMaintainer maintainer) {
         this.settings = settings;
+        this.clock = clock;
         this.weekElapsed = weekElapsed;
         this.maintainer = maintainer;
-        this.clock = Clock.system(settings.timeZone());
     }
 
     public void start() {

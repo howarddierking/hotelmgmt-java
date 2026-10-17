@@ -2,6 +2,7 @@ package com.hotel.core;
 
 import com.hotel.core.addroom.AddRoomConfiguration;
 import com.hotel.core.bookroom.BookRoomConfiguration;
+import com.hotel.core.checkin.CheckInConfiguration;
 import com.hotel.core.extendbookingwindow.ExtendBookingWindowConfiguration;
 import com.hotel.core.register.RegisterConfiguration;
 import com.hotel.core.rollavailability.RollAvailabilityConfiguration;
@@ -12,7 +13,9 @@ import com.hotel.core.viewroomavailability.ViewRoomAvailabilityConfiguration;
 import com.hotel.core.viewroominventory.ViewRoomInventoryConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 
+import java.time.Clock;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Single entry point the composition root calls to register the entire domain.
@@ -28,16 +31,21 @@ import java.util.List;
  */
 public final class HotelDomainConfiguration {
 
-    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
+    /**
+     * @param clock the hotel's clock, in its own time zone. Every slice that reads the time or
+     *              today's date gets this one, so they all agree on what day it is.
+     */
+    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer, Clock clock) {
         configurer = RegisterConfiguration.configure(configurer);
         configurer = AddRoomConfiguration.configure(configurer);
         configurer = ViewRoomAvailabilityConfiguration.configure(configurer);
-        configurer = BookRoomConfiguration.configure(configurer);
+        configurer = BookRoomConfiguration.configure(configurer, clock, UUID::randomUUID);
         configurer = ViewRoomInventoryConfiguration.configure(configurer);
         configurer = ExtendBookingWindowConfiguration.configure(configurer);
         configurer = TrackBookingWindowConfiguration.configure(configurer);
         configurer = TrackAvailabilityHorizonConfiguration.configure(configurer);
-        configurer = RollAvailabilityConfiguration.configure(configurer);
+        configurer = RollAvailabilityConfiguration.configure(configurer, clock);
+        configurer = CheckInConfiguration.configure(configurer, clock);
         return configurer;
     }
 
@@ -52,7 +60,8 @@ public final class HotelDomainConfiguration {
                 ExtendBookingWindowConfiguration.SLICE,
                 TrackBookingWindowConfiguration.SLICE,
                 TrackAvailabilityHorizonConfiguration.SLICE,
-                RollAvailabilityConfiguration.SLICE);
+                RollAvailabilityConfiguration.SLICE,
+                CheckInConfiguration.SLICE);
     }
 
     private HotelDomainConfiguration() {

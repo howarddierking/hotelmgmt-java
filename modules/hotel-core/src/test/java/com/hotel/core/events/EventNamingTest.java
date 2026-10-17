@@ -61,6 +61,12 @@ class EventNamingTest {
     }
 
     @Test
+    void checkedInIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(CheckedIn.class))
+                .contains(new MessageType(new QualifiedName("hotel", "CheckedIn")));
+    }
+
+    @Test
     void checkedOutIsStoredUnderItsPinnedName() {
         assertThat(resolver.resolve(CheckedOut.class))
                 .contains(new MessageType(new QualifiedName("hotel", "CheckedOut")));
@@ -96,6 +102,10 @@ class EventNamingTest {
                 .get()
                 .extracting(MessageType::qualifiedName)
                 .isEqualTo(BookingWindowExtended.TYPE);
+        assertThat(resolver.resolve(CheckedIn.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(CheckedIn.TYPE);
     }
 
     /**
@@ -122,5 +132,8 @@ class EventNamingTest {
         assertThat(BookingWindowExtended.TYPE.fullName())
                 .isEqualTo("hotel.BookingWindowExtended")
                 .isNotEqualTo(BookingWindowExtended.class.getName());
+        assertThat(CheckedIn.TYPE.fullName())
+                .isEqualTo("hotel.CheckedIn")
+                .isNotEqualTo(CheckedIn.class.getName());
     }
 }

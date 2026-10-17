@@ -130,6 +130,7 @@ com.hotel.core
 ├── trackbookingwindow/             ← a read slice with no screen; the Maintainer reads it
 ├── trackavailabilityhorizon/       ← likewise
 ├── rollavailability/               ← an automation: the Availability Maintainer and its command
+├── checkin/                        ← a write slice with two branches, and the first to ask what day it is
 └── HotelDomainConfiguration        one line per slice, flat
 ```
 
@@ -226,7 +227,12 @@ Two conventions the first multi-branch slice, `book_room`, settled:
   concurrent write to any of them fails one of the writers.
 - **Values the system assigns are injected, not reached for.** `bookingId` and `bookedAt` come
   from a `Supplier<UUID>` and a `Clock` handed to the handler by its configuration, so `decide`
-  stays deterministic and a slice test can fix both. A handler returns such a value when the
+  stays deterministic and a slice test can fix both. There is one clock: `hotel-app` builds it in
+  the hotel's time zone (`HOTEL_TIMEZONE`) and passes it to `HotelDomainConfiguration` and to the
+  schedule. Timestamps are instants and don't depend on the zone, but "today" does. Check-in reads
+  today's date from that clock, so a stay's first night starts at the hotel's midnight, not the
+  server's. The model states "today" in tests with a `clock["Today"]` given, which becomes the
+  fixture's fixed clock. A handler returns such a value when the
   caller has no other way to learn it, as `Book Room` returns the `bookingId`.
 
 ---

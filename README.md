@@ -17,6 +17,7 @@ implemented so far:
 | `track_booking_window` | View | Holds the current booking window |
 | `track_availability_horizon` | View | Holds how far each room's availability has been seeded |
 | `roll_availability` | Automation | Rolls every room that is behind the window, seeding its nights for booking |
+| `check_in` | Command | Checks a guest in with their booking id and email, on a night of their stay |
 
 Further slices are added by following [docs/adding-a-slice.md](docs/adding-a-slice.md); which
 slices exist at all is decided in the event model, not here.

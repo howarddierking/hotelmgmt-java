@@ -14,10 +14,6 @@ public final class BookRoomConfiguration {
 
     public static final ModelSlice SLICE = ModelSlice.handling("book_room", "Book Room", BookRoom.class);
 
-    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
-        return configure(configurer, Clock.systemUTC(), UUID::randomUUID);
-    }
-
     /** Where {@code bookedAt} and {@code bookingId} come from. Tests fix both. */
     public static EventSourcingConfigurer configure(
             EventSourcingConfigurer configurer, Clock clock, Supplier<UUID> bookingIds) {

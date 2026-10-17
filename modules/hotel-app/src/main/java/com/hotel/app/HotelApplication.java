@@ -20,6 +20,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Clock;
+
 /**
  * The composition root — the one place that knows about every module.
  *
@@ -39,6 +41,8 @@ public final class HotelApplication {
     private static final Logger logger = LoggerFactory.getLogger(HotelApplication.class);
 
     private final HotelSettings settings;
+    /** The hotel's clock, in its own time zone, shared by the domain and the schedule. */
+    private final Clock clock;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     private AxonConfiguration axonConfiguration;
@@ -47,6 +51,7 @@ public final class HotelApplication {
 
     public HotelApplication(HotelSettings settings) {
         this.settings = settings;
+        this.clock = Clock.system(settings.schedule().timeZone());
     }
 
     /**
@@ -76,6 +81,7 @@ public final class HotelApplication {
 
         schedule = new HotelSchedule(
                 settings.schedule(),
+                clock,
                 axonConfiguration.getComponent(WeekElapsedTranslation.class),
                 axonConfiguration.getComponent(AvailabilityMaintainer.class));
         schedule.start();
@@ -124,7 +130,7 @@ public final class HotelApplication {
         configurer = PersistenceConfiguration.configure(configurer, settings.database());
 
         // --- The domain ------------------------------------------------------------------
-        configurer = HotelDomainConfiguration.configure(configurer);
+        configurer = HotelDomainConfiguration.configure(configurer, clock);
 
         // --- Outbound integration --------------------------------------------------------
         configurer = IntegrationConfiguration.configure(configurer, settings.integration(), jsonMapper);
