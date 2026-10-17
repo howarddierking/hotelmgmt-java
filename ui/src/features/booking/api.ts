@@ -21,7 +21,19 @@ export interface AvailabilityResponse {
   rooms: AvailableRoom[]
 }
 
+export interface BookRoomRequest {
+  email: string
+  roomNumber: number
+  checkIn: string
+  checkOut: string
+}
+
+export interface BookRoomResponse {
+  bookingId: string
+}
+
 export const bookingApi = {
+  book: (request: BookRoomRequest) => api.post<BookRoomResponse>('/api/bookings', request),
   search: (search: AvailabilitySearch) => {
     const params = new URLSearchParams({
       roomType: search.roomType.trim(),
