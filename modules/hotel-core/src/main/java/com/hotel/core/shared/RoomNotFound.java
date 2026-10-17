@@ -1,8 +1,9 @@
-package com.hotel.core.bookroom;
+package com.hotel.core.shared;
 
-import com.hotel.core.shared.DomainRuleViolatedException;
-import com.hotel.core.shared.RuleViolation;
-
+/**
+ * The room was never added. Shared because the model gives Book Room and Roll Availability the same
+ * code, {@code room-not-found}.
+ */
 public class RoomNotFound extends DomainRuleViolatedException {
 
     public RoomNotFound() {

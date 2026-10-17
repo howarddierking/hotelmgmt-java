@@ -13,6 +13,10 @@ implemented so far:
 | `view_room_availability` | View | Answers "which rooms are free for these dates?" from a projection |
 | `book_room` | Command | Books a room for a registered guest, unless a live booking overlaps the stay |
 | `view_room_inventory` | View | Lists every room on the Room Management screen, so a duplicate is easy to spot |
+| `extend_booking_window` | Translation | Turns the weekly Week Elapsed clock tick into a 180-day booking window |
+| `track_booking_window` | View | Holds the current booking window |
+| `track_availability_horizon` | View | Holds how far each room's availability has been seeded |
+| `roll_availability` | Automation | Rolls every room that is behind the window, seeding its nights for booking |
 
 Further slices are added by following [docs/adding-a-slice.md](docs/adding-a-slice.md); which
 slices exist at all is decided in the event model, not here.

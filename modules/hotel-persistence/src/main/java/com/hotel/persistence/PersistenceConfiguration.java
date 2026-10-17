@@ -1,7 +1,11 @@
 package com.hotel.persistence;
 
+import com.hotel.core.trackavailabilityhorizon.AvailabilityHorizonRepository;
+import com.hotel.core.trackbookingwindow.BookingWindowRepository;
 import com.hotel.core.viewroomavailability.RoomAvailabilityRepository;
 import com.hotel.core.viewroominventory.RoomInventoryRepository;
+import com.hotel.persistence.trackavailabilityhorizon.JdbcAvailabilityHorizonRepository;
+import com.hotel.persistence.trackbookingwindow.JdbcBookingWindowRepository;
 import com.hotel.persistence.viewroomavailability.JdbcRoomAvailabilityRepository;
 import com.hotel.persistence.viewroominventory.JdbcRoomInventoryRepository;
 import com.zaxxer.hikari.HikariConfig;
@@ -73,6 +77,10 @@ public final class PersistenceConfiguration {
                                    cfg -> new JdbcRoomAvailabilityRepository(dataSource))
                 .registerComponent(RoomInventoryRepository.class,
                                    cfg -> new JdbcRoomInventoryRepository(dataSource))
+                .registerComponent(BookingWindowRepository.class,
+                                   cfg -> new JdbcBookingWindowRepository(dataSource))
+                .registerComponent(AvailabilityHorizonRepository.class,
+                                   cfg -> new JdbcAvailabilityHorizonRepository(dataSource))
         );
     }
 

@@ -2,8 +2,12 @@ package com.hotel.core;
 
 import com.hotel.core.addroom.AddRoomConfiguration;
 import com.hotel.core.bookroom.BookRoomConfiguration;
+import com.hotel.core.extendbookingwindow.ExtendBookingWindowConfiguration;
 import com.hotel.core.register.RegisterConfiguration;
+import com.hotel.core.rollavailability.RollAvailabilityConfiguration;
 import com.hotel.core.shared.ModelSlice;
+import com.hotel.core.trackavailabilityhorizon.TrackAvailabilityHorizonConfiguration;
+import com.hotel.core.trackbookingwindow.TrackBookingWindowConfiguration;
 import com.hotel.core.viewroomavailability.ViewRoomAvailabilityConfiguration;
 import com.hotel.core.viewroominventory.ViewRoomInventoryConfiguration;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
@@ -30,6 +34,10 @@ public final class HotelDomainConfiguration {
         configurer = ViewRoomAvailabilityConfiguration.configure(configurer);
         configurer = BookRoomConfiguration.configure(configurer);
         configurer = ViewRoomInventoryConfiguration.configure(configurer);
+        configurer = ExtendBookingWindowConfiguration.configure(configurer);
+        configurer = TrackBookingWindowConfiguration.configure(configurer);
+        configurer = TrackAvailabilityHorizonConfiguration.configure(configurer);
+        configurer = RollAvailabilityConfiguration.configure(configurer);
         return configurer;
     }
 
@@ -40,7 +48,11 @@ public final class HotelDomainConfiguration {
                 AddRoomConfiguration.SLICE,
                 ViewRoomAvailabilityConfiguration.SLICE,
                 BookRoomConfiguration.SLICE,
-                ViewRoomInventoryConfiguration.SLICE);
+                ViewRoomInventoryConfiguration.SLICE,
+                ExtendBookingWindowConfiguration.SLICE,
+                TrackBookingWindowConfiguration.SLICE,
+                TrackAvailabilityHorizonConfiguration.SLICE,
+                RollAvailabilityConfiguration.SLICE);
     }
 
     private HotelDomainConfiguration() {

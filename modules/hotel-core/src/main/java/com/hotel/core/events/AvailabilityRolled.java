@@ -15,10 +15,8 @@ import java.time.LocalDate;
  * {@code [fromNight, throughNight]} — both ends inclusive — for which the room is offerable, and
  * it is what the {@code view_room_availability} read model turns into one row per night.
  *
- * <p><strong>Nothing writes this event yet.</strong> The {@code roll_availability} slice that
- * emits it is not implemented, so the record exists here for the read side to fold. That is
- * deliberate rather than an omission: the field list is transcribed from the model, which
- * declares it identically in {@code roll-availability.md} and in {@code view-room-availability.md}.
+ * <p>Written by {@code roll_availability}; folded by {@code view_room_availability} and
+ * {@code track_availability_horizon}.
  *
  * <p>{@code roomNumber} is the only tagged component. The model stars it alone, and it is what
  * {@code roll_availability} selects on to find how far it has already rolled (INV-4).

@@ -15,9 +15,7 @@ import java.util.List;
  *
  * <p>Two events maintain it, and they do opposite things. {@code Availability Rolled} extends the
  * calendar forward and trims what has fallen behind; {@code Room Booked} takes nights out of it.
- * {@code book_room} writes Room Booked, but nothing writes Availability Rolled until
- * {@code roll_availability} exists. A booking only marks nights a roll has seeded, so in a running
- * system this read model stays empty until then.
+ * {@code roll_availability} writes the first and {@code book_room} the second.
  *
  * <p>The sequencing policy keeps events for one room strictly ordered while letting different
  * rooms project in parallel. It is load-bearing here in a way it was not for a simple upsert

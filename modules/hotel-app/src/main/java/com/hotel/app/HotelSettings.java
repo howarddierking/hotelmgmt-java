@@ -1,11 +1,14 @@
 package com.hotel.app;
 
 import com.hotel.api.ApiSettings;
+import com.hotel.app.schedule.ScheduleSettings;
 import com.hotel.integration.IntegrationSettings;
 import com.hotel.persistence.DatabaseSettings;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
@@ -21,7 +24,8 @@ public record HotelSettings(
         AxonServerSettings axonServer,
         DatabaseSettings database,
         ApiSettings api,
-        IntegrationSettings integration
+        IntegrationSettings integration,
+        ScheduleSettings schedule
 ) {
 
     public record AxonServerSettings(String servers, String context) {
@@ -47,6 +51,10 @@ public record HotelSettings(
                 ),
                 new IntegrationSettings(
                         value(file, "kafka.bootstrap-servers", "KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
+                ),
+                new ScheduleSettings(
+                        ZoneId.of(value(file, "hotel.time-zone", "HOTEL_TIMEZONE", "UTC")),
+                        Duration.parse(value(file, "availability.sweep-interval", "AVAILABILITY_SWEEP_INTERVAL", "PT5S"))
                 )
         );
     }

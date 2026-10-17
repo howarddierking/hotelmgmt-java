@@ -126,6 +126,10 @@ com.hotel.core
 │   ├── RoomAvailabilityQueryHandler   the rule the query turns on
 │   └── ViewRoomAvailabilityConfiguration
 ├── viewroominventory/              ← a read slice, the same shape
+├── extendbookingwindow/            ← a translation: Week Elapsed → Extend Booking Window
+├── trackbookingwindow/             ← a read slice with no screen; the Maintainer reads it
+├── trackavailabilityhorizon/       ← likewise
+├── rollavailability/               ← an automation: the Availability Maintainer and its command
 └── HotelDomainConfiguration        one line per slice, flat
 ```
 
@@ -409,6 +413,33 @@ When slices are added, the rules are:
 Commit `b190217` has both directions fully worked through, if a concrete example is easier to
 copy than this description.
 
+### Translation and Automation: what runs on time
+
+Two slices are started by time rather than by a request, and both are run by `HotelSchedule` in
+`hotel-app`. The domain decides what happens; `hotel-app` only decides when.
+
+- **The weekly clock is the source of Week Elapsed** (`extend_booking_window`, a Translation). It
+  ticks once at startup, so a new system has a booking window straight away, and then at the start
+  of every Monday in the hotel's time zone (`HOTEL_TIMEZONE`, default UTC). A failed tick is retried
+  after 30 seconds rather than next Monday. Each tick calls `WeekElapsedTranslation.on`, which
+  derives the week's Monday and sends Extend Booking Window. A tick for a week already extended is
+  ignored by the domain, so restarting mid-week is harmless. A real external clock would call the
+  same method; nothing else changes. Week Elapsed itself is never stored: it is not one of the
+  hotel's events.
+- **The Availability Maintainer runs as a sweep** (`roll_availability`, an Automation), every
+  `AVAILABILITY_SWEEP_INTERVAL` (default `PT5S`) from startup. Each sweep reads the Booking Window
+  and Availability Horizon read models and sends Roll Availability for every room behind the window.
+  It is not triggered by the events that update those read models, because they update
+  asynchronously: an event-triggered automation could look before they caught up and miss a room.
+  A sweep acts on whatever they hold now, and the next sweep catches anything missed. Roll
+  Availability does nothing for a room already seeded that far, so overlapping sweeps are harmless.
+  A new room is bookable within one interval.
+- **The Maintainer reads the two read models through their repository ports, not the query bus.**
+  The model draws those read models into the automation, and the ports are that edge. It also
+  keeps idle sweeps out of the traces (INV-10): the port's SQL has no parent span, so the agent
+  extension drops it. A sweep that rolls something starts a **Roll Availability** trace for each
+  room it rolls.
+
 ---
 
 ## 7. Observability
@@ -507,6 +538,8 @@ There are two read models today, each owned by one slice and created by its own 
 |---|---|---|---|
 | `room_availability` | `view_room_availability` | `V1__room_availability.sql` | one row per room per night |
 | `room_inventory` | `view_room_inventory` | `V2__room_inventory.sql` | one row per room |
+| `booking_window` | `track_booking_window` | `V3__booking_window.sql` | a single row |
+| `availability_horizon` | `track_availability_horizon` | `V4__availability_horizon.sql` | one row per room |
 
 Dropping either costs a replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
 Flyway's control — Axon owns that DDL and creates it at startup.
@@ -518,10 +551,6 @@ room exists, so the screen lists it at once and keeps listing it until a re-read
 includes it. It never shows a room the system has not accepted, and a re-read that arrives early
 never makes one disappear.
 
-`room_availability` is empty in a running system today, because the slice that writes `Availability Rolled`
-— `roll_availability` — is not implemented yet, and `Room Booked` only marks nights that a roll has
-already seeded. The read side of the model was built first on purpose: it is what says what those
-events have to carry.
 
 ---
 

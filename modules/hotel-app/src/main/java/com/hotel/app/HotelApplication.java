@@ -2,7 +2,10 @@ package com.hotel.app;
 
 import com.hotel.api.HotelApi;
 import com.hotel.app.observability.OpenTelemetrySpanFactory;
+import com.hotel.app.schedule.HotelSchedule;
 import com.hotel.core.HotelDomainConfiguration;
+import com.hotel.core.extendbookingwindow.WeekElapsedTranslation;
+import com.hotel.core.rollavailability.AvailabilityMaintainer;
 import com.hotel.integration.IntegrationConfiguration;
 import com.hotel.persistence.PersistenceConfiguration;
 import io.axoniq.framework.axonserver.connector.api.AxonServerConfiguration;
@@ -40,6 +43,7 @@ public final class HotelApplication {
 
     private AxonConfiguration axonConfiguration;
     private HotelApi api;
+    private HotelSchedule schedule;
 
     public HotelApplication(HotelSettings settings) {
         this.settings = settings;
@@ -69,6 +73,12 @@ public final class HotelApplication {
 
         api = new HotelApi(settings.api(), commandGateway, queryGateway);
         logger.info("HTTP API listening on port {}", api.start());
+
+        schedule = new HotelSchedule(
+                settings.schedule(),
+                axonConfiguration.getComponent(WeekElapsedTranslation.class),
+                axonConfiguration.getComponent(AvailabilityMaintainer.class));
+        schedule.start();
 
         logger.info("Hotel application started");
     }
@@ -124,6 +134,11 @@ public final class HotelApplication {
 
     public void stop() {
         // Reverse of startup: stop accepting new work before tearing down what processes it.
+        closeQuietly("Schedule", () -> {
+            if (schedule != null) {
+                schedule.close();
+            }
+        });
         closeQuietly("HTTP API", () -> {
             if (api != null) {
                 api.close();

@@ -42,6 +42,14 @@ public final class HotelTags {
      */
     public static final String BOOKING_ID = "bookingId";
 
-    private HotelTags() {
+    /**
+     * The Monday a booking-window extension is for, as an ISO date.
+     *
+     * <p>{@code extend_booking_window} draws its boundary around one week, so that a second clock
+     * tick in the same week finds the first.
+     */
+    public static final String WEEK_OF = "weekOf";
+
+        private HotelTags() {
     }
 }

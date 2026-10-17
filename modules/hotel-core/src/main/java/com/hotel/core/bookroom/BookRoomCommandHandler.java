@@ -6,6 +6,7 @@ import com.hotel.core.events.RoomAdded;
 import com.hotel.core.events.RoomBooked;
 import com.hotel.core.shared.HotelTags;
 import com.hotel.core.shared.InvalidStayDates;
+import com.hotel.core.shared.RoomNotFound;
 import org.axonframework.eventsourcing.annotation.EventCriteriaBuilder;
 import org.axonframework.eventsourcing.annotation.EventSourcedEntity;
 import org.axonframework.eventsourcing.annotation.EventSourcingHandler;
