@@ -2,6 +2,7 @@ package com.hotel.app;
 
 import com.hotel.api.ApiSettings;
 import com.hotel.app.schedule.ScheduleSettings;
+import com.hotel.core.hotelproximitytranslator.HotelGrounds;
 import com.hotel.integration.IntegrationSettings;
 import com.hotel.persistence.DatabaseSettings;
 
@@ -25,7 +26,8 @@ public record HotelSettings(
         DatabaseSettings database,
         ApiSettings api,
         IntegrationSettings integration,
-        ScheduleSettings schedule
+        ScheduleSettings schedule,
+        HotelGrounds grounds
 ) {
 
     public record AxonServerSettings(String servers, String context) {
@@ -50,11 +52,23 @@ public record HotelSettings(
                         splitCsv(value(file, "api.allowed-origins", "API_ALLOWED_ORIGINS", "http://localhost:5173"))
                 ),
                 new IntegrationSettings(
-                        value(file, "kafka.bootstrap-servers", "KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
+                        value(file, "kafka.bootstrap-servers", "KAFKA_BOOTSTRAP_SERVERS", "localhost:19092"),
+                        value(file, "kafka.consumer-group", "KAFKA_CONSUMER_GROUP", "hotel-app")
                 ),
                 new ScheduleSettings(
                         ZoneId.of(value(file, "hotel.time-zone", "HOTEL_TIMEZONE", "UTC")),
-                        Duration.parse(value(file, "availability.sweep-interval", "AVAILABILITY_SWEEP_INTERVAL", "PT5S"))
+                        Duration.parse(value(file, "automation.sweep-interval", "AUTOMATION_SWEEP_INTERVAL", "PT5S"))
+                ),
+                // The hotel's grounds. The defaults are the rectangle the model states.
+                new HotelGrounds(
+                        Double.parseDouble(value(file, "hotel.grounds.min-latitude", "HOTEL_GROUNDS_MIN_LATITUDE",
+                                String.valueOf(HotelGrounds.MODEL.minLatitude()))),
+                        Double.parseDouble(value(file, "hotel.grounds.max-latitude", "HOTEL_GROUNDS_MAX_LATITUDE",
+                                String.valueOf(HotelGrounds.MODEL.maxLatitude()))),
+                        Double.parseDouble(value(file, "hotel.grounds.min-longitude", "HOTEL_GROUNDS_MIN_LONGITUDE",
+                                String.valueOf(HotelGrounds.MODEL.minLongitude()))),
+                        Double.parseDouble(value(file, "hotel.grounds.max-longitude", "HOTEL_GROUNDS_MAX_LONGITUDE",
+                                String.valueOf(HotelGrounds.MODEL.maxLongitude())))
                 )
         );
     }

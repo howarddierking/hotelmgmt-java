@@ -6,14 +6,19 @@ import org.axonframework.messaging.core.QualifiedName;
 import org.axonframework.messaging.eventhandling.annotation.Event;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * A guest has arrived and checked in for their booking.
  *
- * <p>Written by {@code check_in}. Both starred components are tagged: {@code check_in} and
- * {@code check_out_automation} select this event by {@code bookingId}, and
- * {@code hotel_proximity_translator} selects it by {@code email}. Tagging is not retroactive (INV-4).
+ * <p>It carries the booking's {@code checkOut} date, which the Guest Roster turns into when the
+ * guest is expected to have left, and which the Check-out Automation's deadline is read from.
+ *
+ * <p>Written by {@code check_in}. Both starred components are tagged: {@code check_in},
+ * {@code check_out} and {@code check_out_automation} select this event by {@code bookingId}, and
+ * {@code hotel_proximity_translator} and {@code check_out_automation} select it by {@code email}.
+ * Tagging is not retroactive (INV-4).
  */
 @Event(namespace = CheckedIn.NAMESPACE, name = CheckedIn.NAME)
 public record CheckedIn(
@@ -27,6 +32,8 @@ public record CheckedIn(
         String guestName,
 
         int roomNumber,
+
+        LocalDate checkOut,
 
         Instant checkedInAt
 ) {

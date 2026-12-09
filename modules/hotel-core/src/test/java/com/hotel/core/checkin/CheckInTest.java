@@ -2,6 +2,8 @@ package com.hotel.core.checkin;
 
 import com.hotel.core.HotelTestFixture;
 import com.hotel.core.events.CheckedIn;
+import com.hotel.core.events.CheckedOut;
+import com.hotel.core.events.RoomReadied;
 import com.hotel.core.events.Registered;
 import com.hotel.core.events.RoomBooked;
 import com.hotel.core.shared.DomainRuleViolatedException;
@@ -10,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,6 +41,15 @@ class CheckInTest {
     /** Filled in where the model's test declarations name no value. */
     private static final Instant SYNTHETIC_BOOKED_AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant SYNTHETIC_CHECKED_IN_AT = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Instant SYNTHETIC_CHECKED_OUT_AT = Instant.parse("2026-01-01T00:00:00Z");
+    private static final String SYNTHETIC_CARD = "tok-synthetic";
+    private static final BigDecimal SYNTHETIC_MONEY = new BigDecimal("100.00");
+    private static final String SYNTHETIC_AUTHORIZATION = "auth-synthetic";
+    private static final String SYNTHETIC_CLEANER = "Synthetic Cleaner";
+    private static final LocalDate SYNTHETIC_CHECK_OUT = LocalDate.parse("2026-01-02");
+
+    private static final UUID BK_002 = UUID.fromString("00000000-0000-0000-0000-00000000b002");
+    private static final LocalDate CHECK_OUT = LocalDate.parse("2026-09-12");
 
     private @Nullable AxonTestFixture fixture;
     private Instant now = Instant.EPOCH;
@@ -57,11 +69,11 @@ class CheckInTest {
         today("2026-09-10").given()
                .event(booking()).event(ada())
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .success()
                .resultMessagePayload(new CheckedInGuest("Ada Lovelace", 101))
-               .events(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, now));
+               .events(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, CHECK_OUT, now));
     }
 
     @Test
@@ -69,10 +81,10 @@ class CheckInTest {
         today("2026-09-11").given()
                .event(booking()).event(ada())
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .success()
-               .events(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, now));
+               .events(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, CHECK_OUT, now));
     }
 
     @Test
@@ -80,7 +92,7 @@ class CheckInTest {
         today("2026-09-10").given()
                .event(ada())
                .when()
-               .command(new CheckIn(BK_404, ADA))
+               .command(new CheckIn(BK_404, ADA, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("booking-not-found"));
@@ -91,7 +103,7 @@ class CheckInTest {
         today("2026-09-10").given()
                .event(booking()).event(ada()).event(new Registered("Grace Hopper", GRACE))
                .when()
-               .command(new CheckIn(BK_001, GRACE))
+               .command(new CheckIn(BK_001, GRACE, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("booking-not-found"));
@@ -101,9 +113,9 @@ class CheckInTest {
     void refusesASecondCheckIn() {
         today("2026-09-10").given()
                .event(booking()).event(ada())
-               .event(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, SYNTHETIC_CHECKED_IN_AT))
+               .event(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, CHECK_OUT, SYNTHETIC_CHECKED_IN_AT))
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("already-checked-in"));
@@ -114,7 +126,7 @@ class CheckInTest {
         today("2026-09-09").given()
                .event(booking()).event(ada())
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("too-early-to-check-in"));
@@ -125,13 +137,76 @@ class CheckInTest {
         today("2026-09-12").given()
                .event(booking()).event(ada())
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("stay-ended"));
     }
 
+    @Test
+    void refusesARoomNumberThatIsntTheBookings() {
+        today("2026-09-10").given()
+               .event(booking()).event(ada())
+               .when()
+               .command(new CheckIn(BK_001, ADA, 102))
+               .then()
+               .noEvents()
+               .exceptionSatisfies(refusedWith("booking-not-found"));
+    }
+
+    @Test
+    void refusesARoomStillBeingCleaned() {
+        today("2026-09-12").given()
+               .event(secondBooking()).event(ada())
+               .event(new CheckedOut(BK_001, 101, ADA, SYNTHETIC_CHECK_OUT, SYNTHETIC_CHECKED_OUT_AT))
+               .when()
+               .command(new CheckIn(BK_002, ADA, 101))
+               .then()
+               .noEvents()
+               .exceptionSatisfies(refusedWith("room-not-ready"));
+    }
+
+    @Test
+    void checksInOnceTheRoomHasBeenCleaned() {
+        today("2026-09-12").given()
+               .event(secondBooking()).event(ada())
+               .event(new CheckedOut(BK_001, 101, ADA, SYNTHETIC_CHECK_OUT, SYNTHETIC_CHECKED_OUT_AT))
+               .event(new RoomReadied(101, SYNTHETIC_CLEANER, SYNTHETIC_CHECKED_OUT_AT))
+               .when()
+               .command(new CheckIn(BK_002, ADA, 101))
+               .then()
+               .success()
+               .events(new CheckedIn(BK_002, ADA, "Ada Lovelace", 101, LocalDate.parse("2026-09-14"), now));
+    }
+
     // ---------------------------------------------------------------- binding guards
+
+    /** A checkout of another room doesn't make this one need cleaning (INV-3). */
+    @Test
+    void anotherRoomsCheckoutDoesNotBlockThisRoom() {
+        today("2026-09-12").given()
+               .event(secondBooking()).event(ada())
+               .event(new CheckedOut(BK_001, 102, ADA, SYNTHETIC_CHECK_OUT, SYNTHETIC_CHECKED_OUT_AT))
+               .when()
+               .command(new CheckIn(BK_002, ADA, 101))
+               .then()
+               .success()
+               .events(new CheckedIn(BK_002, ADA, "Ada Lovelace", 101, LocalDate.parse("2026-09-14"), now));
+    }
+
+    /** A later checkout after a readying needs cleaning again. */
+    @Test
+    void aCheckoutAfterTheLastReadyingNeedsCleaningAgain() {
+        today("2026-09-12").given()
+               .event(secondBooking()).event(ada())
+               .event(new RoomReadied(101, SYNTHETIC_CLEANER, SYNTHETIC_CHECKED_OUT_AT))
+               .event(new CheckedOut(BK_001, 101, ADA, SYNTHETIC_CHECK_OUT, SYNTHETIC_CHECKED_OUT_AT))
+               .when()
+               .command(new CheckIn(BK_002, ADA, 101))
+               .then()
+               .noEvents()
+               .exceptionSatisfies(refusedWith("room-not-ready"));
+    }
 
     /**
      * "Today" is the hotel's date, not UTC's. At 03:00 UTC on the 10th it is still the evening of
@@ -145,7 +220,7 @@ class CheckInTest {
         fixture.given()
                .event(booking()).event(ada())
                .when()
-               .command(new CheckIn(BK_001, ADA))
+               .command(new CheckIn(BK_001, ADA, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("too-early-to-check-in"));
@@ -156,9 +231,9 @@ class CheckInTest {
     void aWrongEmailIsNotFoundEvenWhenAlreadyCheckedIn() {
         today("2026-09-10").given()
                .event(booking()).event(ada()).event(new Registered("Grace Hopper", GRACE))
-               .event(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, SYNTHETIC_CHECKED_IN_AT))
+               .event(new CheckedIn(BK_001, ADA, "Ada Lovelace", 101, CHECK_OUT, SYNTHETIC_CHECKED_IN_AT))
                .when()
-               .command(new CheckIn(BK_001, GRACE))
+               .command(new CheckIn(BK_001, GRACE, 101))
                .then()
                .noEvents()
                .exceptionSatisfies(refusedWith("booking-not-found"));
@@ -166,14 +241,14 @@ class CheckInTest {
 
     @Test
     void rejectsACheckInWithNoBookingId() {
-        assertThatThrownBy(() -> new CheckIn(null, ADA))
+        assertThatThrownBy(() -> new CheckIn(null, ADA, 101))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("bookingId");
     }
 
     @Test
     void rejectsACheckInWithNoEmail() {
-        assertThatThrownBy(() -> new CheckIn(BK_001, " "))
+        assertThatThrownBy(() -> new CheckIn(BK_001, " ", 101))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("email");
     }
@@ -189,7 +264,14 @@ class CheckInTest {
     }
 
     private static RoomBooked booking() {
-        return new RoomBooked(BK_001, 101, ADA, LocalDate.parse("2026-09-10"), LocalDate.parse("2026-09-12"),
+        return new RoomBooked(BK_001, 101, ADA, LocalDate.parse("2026-09-10"), CHECK_OUT,
+                SYNTHETIC_CARD, SYNTHETIC_MONEY, SYNTHETIC_MONEY, SYNTHETIC_MONEY, SYNTHETIC_AUTHORIZATION,
+                SYNTHETIC_BOOKED_AT);
+    }
+
+    private static RoomBooked secondBooking() {
+        return new RoomBooked(BK_002, 101, ADA, LocalDate.parse("2026-09-12"), LocalDate.parse("2026-09-14"),
+                SYNTHETIC_CARD, SYNTHETIC_MONEY, SYNTHETIC_MONEY, SYNTHETIC_MONEY, SYNTHETIC_AUTHORIZATION,
                 SYNTHETIC_BOOKED_AT);
     }
 

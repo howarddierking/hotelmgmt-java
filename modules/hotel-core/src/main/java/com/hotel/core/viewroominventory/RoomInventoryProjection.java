@@ -23,6 +23,6 @@ class RoomInventoryProjection {
     @EventHandler
     void on(RoomAdded event) {
         repository.add(new RoomInventoryEntry(
-                event.roomNumber(), event.floor(), event.roomType(), event.capacity()));
+                event.roomNumber(), event.floor(), event.roomType(), event.capacity(), event.nightlyRate()));
     }
 }

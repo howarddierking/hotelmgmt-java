@@ -20,6 +20,11 @@ public record RuleViolation(String code, String message, DecidedFrom decidedFrom
         /** The request alone breaks the rule. The same request is refused whatever has happened. */
         REQUEST,
         /** Past events make the request unacceptable. The same request might have succeeded earlier. */
-        HISTORY
+        HISTORY,
+        /**
+         * A service outside the hotel refused it, as when the payment gateway declines a card. Neither
+         * the request nor the history is at fault, and the same request may succeed with another card.
+         */
+        SERVICE
     }
 }

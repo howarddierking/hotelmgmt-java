@@ -4,12 +4,11 @@ package com.hotel.integration;
  * Kafka connection settings. Locally this points at Redpanda, which speaks the Kafka protocol —
  * nothing in this module knows or cares which broker implementation is behind it.
  *
- * <p>Consumer settings (group id, topic subscriptions) will come back with the first inbound
- * slice; there is nothing consuming today.
+ * @param consumerGroupId the group the inbound consumers join, so offsets survive a restart
  */
-public record IntegrationSettings(String bootstrapServers) {
+public record IntegrationSettings(String bootstrapServers, String consumerGroupId) {
 
     public static IntegrationSettings defaults() {
-        return new IntegrationSettings("localhost:19092");
+        return new IntegrationSettings("localhost:19092", "hotel-app");
     }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../../api/client'
+import { money } from '../../api/money'
 import { roomsApi, type InventoryRoom } from './api'
 
 /**
@@ -17,6 +18,7 @@ export function RoomManagementPage() {
   const [floor, setFloor] = useState('')
   const [roomType, setRoomType] = useState('double')
   const [capacity, setCapacity] = useState('')
+  const [nightlyRate, setNightlyRate] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<number | null>(null)
@@ -53,7 +55,8 @@ export function RoomManagementPage() {
     roomNumber.trim() !== '' &&
     floor.trim() !== '' &&
     roomType.trim() !== '' &&
-    capacity.trim() !== ''
+    capacity.trim() !== '' &&
+    nightlyRate.trim() !== ''
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -66,6 +69,7 @@ export function RoomManagementPage() {
         floor: Number(floor),
         roomType,
         capacity: Number(capacity),
+        nightlyRate: Number(nightlyRate),
       })
       setAdded(result.roomNumber)
       setJustAdded((pending) => [
@@ -75,12 +79,14 @@ export function RoomManagementPage() {
           floor: Number(floor),
           roomType: roomType.trim(),
           capacity: Number(capacity),
+          nightlyRate: Number(nightlyRate),
         },
       ])
       void loadInventory()
       setRoomNumber('')
       setFloor('')
       setCapacity('')
+      setNightlyRate('')
     } catch (e) {
       // A refused domain rule arrives as a 409 or 422 carrying a stable `code`. Showing the
       // server's message keeps the rule in one place instead of restating it in the UI.
@@ -138,6 +144,18 @@ export function RoomManagementPage() {
               required
             />
           </label>
+          <label>
+            Nightly rate
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={nightlyRate}
+              onChange={(e) => setNightlyRate(e.target.value)}
+              placeholder="180.00"
+              required
+            />
+          </label>
           <button type="submit" disabled={submitting || !complete}>
             {submitting ? 'Adding…' : 'Add room'}
           </button>
@@ -161,6 +179,7 @@ export function RoomManagementPage() {
                 <th>Floor</th>
                 <th>Type</th>
                 <th>Sleeps</th>
+                <th>Nightly rate</th>
               </tr>
             </thead>
             <tbody>
@@ -170,6 +189,7 @@ export function RoomManagementPage() {
                   <td>{room.floor}</td>
                   <td>{room.roomType}</td>
                   <td>{room.capacity}</td>
+                  <td>{money(room.nightlyRate)}</td>
                 </tr>
               ))}
             </tbody>

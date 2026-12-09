@@ -1,5 +1,6 @@
 package com.hotel.core.trackavailabilityhorizon;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.TreeMap;
@@ -10,8 +11,8 @@ public class InMemoryAvailabilityHorizonRepository implements AvailabilityHorizo
     private final TreeMap<Integer, AvailabilityHorizonEntry> rooms = new TreeMap<>();
 
     @Override
-    public void addRoom(int roomNumber, String roomType, int capacity) {
-        rooms.putIfAbsent(roomNumber, new AvailabilityHorizonEntry(roomNumber, roomType, capacity, null));
+    public void addRoom(int roomNumber, String roomType, int capacity, BigDecimal nightlyRate) {
+        rooms.putIfAbsent(roomNumber, new AvailabilityHorizonEntry(roomNumber, roomType, capacity, nightlyRate, null));
     }
 
     @Override
@@ -19,7 +20,7 @@ public class InMemoryAvailabilityHorizonRepository implements AvailabilityHorizo
         rooms.computeIfPresent(roomNumber, (number, room) ->
                 room.seededThrough() != null && !throughNight.isAfter(room.seededThrough())
                         ? room
-                        : new AvailabilityHorizonEntry(number, room.roomType(), room.capacity(), throughNight));
+                        : new AvailabilityHorizonEntry(number, room.roomType(), room.capacity(), room.nightlyRate(), throughNight));
     }
 
     @Override

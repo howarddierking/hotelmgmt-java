@@ -72,6 +72,42 @@ class EventNamingTest {
                 .contains(new MessageType(new QualifiedName("hotel", "CheckedOut")));
     }
 
+    @Test
+    void roomReadiedIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(RoomReadied.class))
+                .contains(new MessageType(new QualifiedName("hotel", "RoomReadied")));
+    }
+
+    @Test
+    void guestLeftHotelIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(GuestLeftHotel.class))
+                .contains(new MessageType(new QualifiedName("hotel", "GuestLeftHotel")));
+    }
+
+    @Test
+    void guestArrivedAtHotelIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(GuestArrivedAtHotel.class))
+                .contains(new MessageType(new QualifiedName("hotel", "GuestArrivedAtHotel")));
+    }
+
+    @Test
+    void folioSettledIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(FolioSettled.class))
+                .contains(new MessageType(new QualifiedName("hotel", "FolioSettled")));
+    }
+
+    @Test
+    void folioSettlementFailedIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(FolioSettlementFailed.class))
+                .contains(new MessageType(new QualifiedName("hotel", "FolioSettlementFailed")));
+    }
+
+    @Test
+    void folioSentIsStoredUnderItsPinnedName() {
+        assertThat(resolver.resolve(FolioSent.class))
+                .contains(new MessageType(new QualifiedName("hotel", "FolioSent")));
+    }
+
     /**
      * The constant the criteria builders reference must be the same name the resolver reports,
      * or commands would query for a type that is never written.
@@ -106,6 +142,30 @@ class EventNamingTest {
                 .get()
                 .extracting(MessageType::qualifiedName)
                 .isEqualTo(CheckedIn.TYPE);
+        assertThat(resolver.resolve(RoomReadied.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(RoomReadied.TYPE);
+        assertThat(resolver.resolve(GuestLeftHotel.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(GuestLeftHotel.TYPE);
+        assertThat(resolver.resolve(GuestArrivedAtHotel.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(GuestArrivedAtHotel.TYPE);
+        assertThat(resolver.resolve(FolioSettled.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(FolioSettled.TYPE);
+        assertThat(resolver.resolve(FolioSettlementFailed.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(FolioSettlementFailed.TYPE);
+        assertThat(resolver.resolve(FolioSent.class))
+                .get()
+                .extracting(MessageType::qualifiedName)
+                .isEqualTo(FolioSent.TYPE);
     }
 
     /**
@@ -135,5 +195,23 @@ class EventNamingTest {
         assertThat(CheckedIn.TYPE.fullName())
                 .isEqualTo("hotel.CheckedIn")
                 .isNotEqualTo(CheckedIn.class.getName());
+        assertThat(RoomReadied.TYPE.fullName())
+                .isEqualTo("hotel.RoomReadied")
+                .isNotEqualTo(RoomReadied.class.getName());
+        assertThat(GuestLeftHotel.TYPE.fullName())
+                .isEqualTo("hotel.GuestLeftHotel")
+                .isNotEqualTo(GuestLeftHotel.class.getName());
+        assertThat(GuestArrivedAtHotel.TYPE.fullName())
+                .isEqualTo("hotel.GuestArrivedAtHotel")
+                .isNotEqualTo(GuestArrivedAtHotel.class.getName());
+        assertThat(FolioSettled.TYPE.fullName())
+                .isEqualTo("hotel.FolioSettled")
+                .isNotEqualTo(FolioSettled.class.getName());
+        assertThat(FolioSettlementFailed.TYPE.fullName())
+                .isEqualTo("hotel.FolioSettlementFailed")
+                .isNotEqualTo(FolioSettlementFailed.class.getName());
+        assertThat(FolioSent.TYPE.fullName())
+                .isEqualTo("hotel.FolioSent")
+                .isNotEqualTo(FolioSent.class.getName());
     }
 }

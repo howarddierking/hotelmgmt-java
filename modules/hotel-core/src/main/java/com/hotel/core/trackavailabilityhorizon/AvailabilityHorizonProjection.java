@@ -22,7 +22,7 @@ class AvailabilityHorizonProjection {
 
     @EventHandler
     void on(RoomAdded event) {
-        repository.addRoom(event.roomNumber(), event.roomType(), event.capacity());
+        repository.addRoom(event.roomNumber(), event.roomType(), event.capacity(), event.nightlyRate());
     }
 
     @EventHandler

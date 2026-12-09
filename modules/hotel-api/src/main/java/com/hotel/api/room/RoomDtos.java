@@ -3,6 +3,7 @@ package com.hotel.api.room;
 import com.hotel.core.viewroomavailability.AvailableRoom;
 import com.hotel.core.viewroominventory.RoomInventoryEntry;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -19,7 +20,7 @@ import java.util.List;
  */
 final class RoomDtos {
 
-    record AddRoomRequest(Integer roomNumber, Integer floor, String roomType, Integer capacity) {
+    record AddRoomRequest(Integer roomNumber, Integer floor, String roomType, Integer capacity, BigDecimal nightlyRate) {
     }
 
     /**
@@ -40,12 +41,12 @@ final class RoomDtos {
         static AvailabilityResponse from(List<AvailableRoom> rooms) {
             return new AvailabilityResponse(rooms.stream()
                     .map(room -> new AvailableRoomEntry(
-                            room.roomNumber(), room.roomType(), room.capacity()))
+                            room.roomNumber(), room.roomType(), room.capacity(), room.nightlyRate()))
                     .toList());
         }
     }
 
-    record AvailableRoomEntry(int roomNumber, String roomType, int capacity) {
+    record AvailableRoomEntry(int roomNumber, String roomType, int capacity, BigDecimal nightlyRate) {
     }
 
     /** The Room Management screen's inventory, wrapped for the same reason as the availability answer. */
@@ -54,12 +55,12 @@ final class RoomDtos {
         static RoomInventoryResponse from(List<RoomInventoryEntry> rooms) {
             return new RoomInventoryResponse(rooms.stream()
                     .map(room -> new RoomInventoryItem(
-                            room.roomNumber(), room.floor(), room.roomType(), room.capacity()))
+                            room.roomNumber(), room.floor(), room.roomType(), room.capacity(), room.nightlyRate()))
                     .toList());
         }
     }
 
-    record RoomInventoryItem(int roomNumber, int floor, String roomType, int capacity) {
+    record RoomInventoryItem(int roomNumber, int floor, String roomType, int capacity, BigDecimal nightlyRate) {
     }
 
     private RoomDtos() {

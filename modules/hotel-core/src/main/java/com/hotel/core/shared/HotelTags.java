@@ -35,10 +35,9 @@ public final class HotelTags {
      * A booking's identifier.
      *
      * <p>Unlike a guest or a room, a booking has no natural key — the model gives it a surrogate
-     * {@code bookingId} — and several slices select on it: {@code check_in} and
-     * {@code request_payment} both draw their boundary around one booking. No implemented slice
-     * uses it yet; it is declared because {@code RoomBooked} carries the tag from the first event
-     * ever written, and tagging is not retroactive (INV-4).
+     * {@code bookingId} — and most of the stay's slices select on it: {@code check_in},
+     * {@code check_out}, {@code check_out_automation}, {@code settle_folio} and {@code send_folio}
+     * all draw a boundary around one booking.
      */
     public static final String BOOKING_ID = "bookingId";
 

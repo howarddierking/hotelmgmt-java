@@ -1,5 +1,6 @@
 package com.hotel.core.bookroom;
 
+import com.hotel.core.services.PaymentGateway;
 import com.hotel.core.shared.ModelSlice;
 import org.axonframework.eventsourcing.configuration.EventSourcedEntityModule;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
@@ -14,7 +15,11 @@ public final class BookRoomConfiguration {
 
     public static final ModelSlice SLICE = ModelSlice.handling("book_room", "Book Room", BookRoom.class);
 
-    /** Where {@code bookedAt} and {@code bookingId} come from. Tests fix both. */
+    /**
+     * Where {@code bookedAt}, today and {@code bookingId} come from. Tests fix both. The
+     * {@link PaymentGateway} is resolved from the component registry, so the composition root
+     * chooses the adapter and tests bind a stub.
+     */
     public static EventSourcingConfigurer configure(
             EventSourcingConfigurer configurer, Clock clock, Supplier<UUID> bookingIds) {
         var entity = EventSourcedEntityModule
@@ -23,7 +28,8 @@ public final class BookRoomConfiguration {
         var commandHandling = CommandHandlingModule
                 .named("BookRoom")
                 .commandHandlers()
-                .autodetectedCommandHandlingComponent(c -> new BookRoomCommandHandler(clock, bookingIds));
+                .autodetectedCommandHandlingComponent(c -> new BookRoomCommandHandler(
+                        clock, bookingIds, c.getComponent(PaymentGateway.class)));
 
         return configurer
                 .registerEntity(entity)

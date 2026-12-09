@@ -1,5 +1,6 @@
 package com.hotel.core;
 
+import com.hotel.core.shared.ConflictRetry;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import org.axonframework.test.fixture.AxonTestFixture;
 
@@ -11,11 +12,15 @@ import java.util.function.UnaryOperator;
  * <p>Slice tests need no Docker and no Axon Server: the DCB consistency rules are enforced by
  * the framework's event-store contract, which the in-memory engine implements too. That is
  * what keeps these tests fast enough to run on every save.
+ *
+ * <p>The fixture includes {@link ConflictRetry}, as the application does, so a test of a race sees
+ * the model's answer rather than the event store's rejection.
  */
 public final class HotelTestFixture {
 
     public static AxonTestFixture slice(UnaryOperator<EventSourcingConfigurer> sliceConfiguration) {
-        return AxonTestFixture.with(sliceConfiguration.apply(EventSourcingConfigurer.create()));
+        // Every slice runs on the same command bus as in production, retry included.
+        return AxonTestFixture.with(sliceConfiguration.apply(ConflictRetry.configure(EventSourcingConfigurer.create())));
     }
 
     private HotelTestFixture() {

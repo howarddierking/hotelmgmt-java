@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -26,6 +27,8 @@ class InMemoryRoomAvailabilityRepository implements RoomAvailabilityRepository {
     }
 
     private final Map<Key, RoomAvailability> rows = new ConcurrentHashMap<>();
+    /** Which booking holds each unavailable night: the adapter's bookkeeping, not the model's row. */
+    private final Map<Key, UUID> holders = new ConcurrentHashMap<>();
 
     @Override
     public void seedNights(List<RoomAvailability> nights) {
@@ -36,14 +39,32 @@ class InMemoryRoomAvailabilityRepository implements RoomAvailabilityRepository {
     @Override
     public void removeNightsBefore(int roomNumber, LocalDate night) {
         rows.keySet().removeIf(key -> key.roomNumber() == roomNumber && key.night().isBefore(night));
+        holders.keySet().removeIf(key -> key.roomNumber() == roomNumber && key.night().isBefore(night));
     }
 
     @Override
-    public void markUnavailable(int roomNumber, List<LocalDate> nights) {
-        nights.forEach(night -> rows.computeIfPresent(
-                new Key(roomNumber, night),
-                (key, row) -> new RoomAvailability(
-                        row.roomNumber(), row.night(), row.roomType(), row.capacity(), false)));
+    public void markUnavailable(int roomNumber, List<LocalDate> nights, UUID bookingId) {
+        nights.forEach(night -> {
+            var key = new Key(roomNumber, night);
+            if (rows.computeIfPresent(key, (k, row) -> withAvailability(row, false)) != null) {
+                holders.put(key, bookingId);
+            }
+        });
+    }
+
+    @Override
+    public void markAvailable(int roomNumber, List<LocalDate> nights, UUID bookingId) {
+        nights.forEach(night -> {
+            var key = new Key(roomNumber, night);
+            if (holders.remove(key, bookingId)) {
+                rows.computeIfPresent(key, (k, row) -> withAvailability(row, true));
+            }
+        });
+    }
+
+    private static RoomAvailability withAvailability(RoomAvailability row, boolean available) {
+        return new RoomAvailability(row.roomNumber(), row.night(), row.roomType(), row.capacity(),
+                row.nightlyRate(), available);
     }
 
     @Override

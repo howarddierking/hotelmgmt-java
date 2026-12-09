@@ -8,6 +8,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,6 +25,7 @@ class AddRoomTest {
     private static final int SYNTHETIC_FLOOR = 1;
     private static final String SYNTHETIC_TYPE = "double";
     private static final int SYNTHETIC_CAPACITY = 2;
+    private static final BigDecimal SYNTHETIC_RATE = new BigDecimal("100.00");
 
     private AxonTestFixture fixture;
 
@@ -41,18 +44,18 @@ class AddRoomTest {
         fixture.given()
                .noPriorActivity()
                .when()
-               .command(new AddRoom(101, 1, "double", 2))
+               .command(new AddRoom(101, 1, "double", 2, SYNTHETIC_RATE))
                .then()
                .success()
-               .events(new RoomAdded(101, 1, "double", 2));
+               .events(new RoomAdded(101, 1, "double", 2, SYNTHETIC_RATE));
     }
 
     @Test
     void rejectDuplicateRoomNumber() {
         fixture.given()
-               .event(new RoomAdded(101, 1, "double", 2))
+               .event(new RoomAdded(101, 1, "double", 2, SYNTHETIC_RATE))
                .when()
-               .command(new AddRoom(101, 1, "single", 1))
+               .command(new AddRoom(101, 1, "single", 1, SYNTHETIC_RATE))
                .then()
                .exceptionSatisfies(exception -> assertThat(exception)
                        .hasMessageContaining("A room with that number already exists"));
@@ -65,20 +68,20 @@ class AddRoomTest {
     @Test
     void addsASecondRoomWhenTheNumberDiffersFromAnExistingOne() {
         fixture.given()
-               .event(new RoomAdded(101, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY))
+               .event(new RoomAdded(101, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE))
                .when()
-               .command(new AddRoom(102, 1, "double", 2))
+               .command(new AddRoom(102, 1, "double", 2, SYNTHETIC_RATE))
                .then()
                .success()
-               .events(new RoomAdded(102, 1, "double", 2));
+               .events(new RoomAdded(102, 1, "double", 2, SYNTHETIC_RATE));
     }
 
     @Test
     void rejectsADuplicateRoomNumberEvenOnADifferentFloor() {
         fixture.given()
-               .event(new RoomAdded(101, 1, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY))
+               .event(new RoomAdded(101, 1, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE))
                .when()
-               .command(new AddRoom(101, 2, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY))
+               .command(new AddRoom(101, 2, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE))
                .then()
                .exceptionSatisfies(exception -> assertThat(exception)
                        .hasMessageContaining("A room with that number already exists"));
@@ -89,7 +92,7 @@ class AddRoomTest {
         fixture.given()
                .noPriorActivity()
                .when()
-               .command(new AddRoom(101, SYNTHETIC_FLOOR, "any", SYNTHETIC_CAPACITY))
+               .command(new AddRoom(101, SYNTHETIC_FLOOR, "any", SYNTHETIC_CAPACITY, SYNTHETIC_RATE))
                .then()
                .noEvents()
                .exceptionSatisfies(exception -> assertThat(DomainRuleViolatedException.violationOf(exception).code())
@@ -101,20 +104,38 @@ class AddRoomTest {
         fixture.given()
                .noPriorActivity()
                .when()
-               .command(new AddRoom(101, SYNTHETIC_FLOOR, "ANY", SYNTHETIC_CAPACITY))
+               .command(new AddRoom(101, SYNTHETIC_FLOOR, "ANY", SYNTHETIC_CAPACITY, SYNTHETIC_RATE))
                .then()
                .noEvents()
                .exceptionSatisfies(exception -> assertThat(DomainRuleViolatedException.violationOf(exception).code())
                        .isEqualTo("room-type-reserved"));
     }
 
-    // Commands are total (INV-2). The numeric fields are primitives and cannot be null, so
-    // roomType is the only field needing a guard — one test, not four.
+    // Commands are total (INV-2). The int fields are primitives and cannot be null, so roomType
+    // and nightlyRate are the fields needing a guard.
 
     @Test
     void rejectsARoomWithNoRoomType() {
-        assertThatThrownBy(() -> new AddRoom(101, 1, null, 2))
+        assertThatThrownBy(() -> new AddRoom(101, 1, null, 2, SYNTHETIC_RATE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("roomType");
+    }
+
+    @Test
+    void rejectsARoomWithNoNightlyRate() {
+        assertThatThrownBy(() -> new AddRoom(101, 1, "double", 2, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("nightlyRate");
+    }
+
+    @Test
+    void recordsTheNightlyRateTheManagerEntered() {
+        fixture.given()
+               .noPriorActivity()
+               .when()
+               .command(new AddRoom(101, 1, "double", 2, new BigDecimal("180.00")))
+               .then()
+               .success()
+               .events(new RoomAdded(101, 1, "double", 2, new BigDecimal("180.00")));
     }
 }

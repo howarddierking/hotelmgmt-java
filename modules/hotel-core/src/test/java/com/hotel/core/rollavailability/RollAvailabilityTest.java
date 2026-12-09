@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,6 +31,8 @@ class RollAvailabilityTest {
     private static final int SYNTHETIC_FLOOR = 1;
     private static final String SYNTHETIC_TYPE = "synthetic-room-type";
     private static final int SYNTHETIC_CAPACITY = 2;
+    private static final BigDecimal SYNTHETIC_RATE = new BigDecimal("100.00");
+    private static final BigDecimal RATE = new BigDecimal("180.00");
     private static final Instant SYNTHETIC_ROLLED_AT = Instant.parse("2026-01-01T00:00:00Z");
 
     /** What the system assigns as rolledAt in these tests. */
@@ -53,12 +56,12 @@ class RollAvailabilityTest {
     @Test
     void rollsARoomsAvailability() {
         fixture.given()
-               .event(new RoomAdded(101, SYNTHETIC_FLOOR, "Double", 2))
+               .event(new RoomAdded(101, SYNTHETIC_FLOOR, "Double", 2, RATE))
                .when()
-               .command(new RollAvailability(101, "Double", 2, date("2026-10-12"), date("2027-04-10")))
+               .command(new RollAvailability(101, "Double", 2, RATE, date("2026-10-12"), date("2027-04-10")))
                .then()
                .success()
-               .events(new AvailabilityRolled(101, "Double", 2, date("2026-10-12"), date("2027-04-10"), NOW));
+               .events(new AvailabilityRolled(101, "Double", 2, RATE, date("2026-10-12"), date("2027-04-10"), NOW));
     }
 
     @Test
@@ -96,7 +99,7 @@ class RollAvailabilityTest {
                .command(roll(101, "2026-10-19", "2027-04-17"))
                .then()
                .success()
-               .events(new AvailabilityRolled(101, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY,
+               .events(new AvailabilityRolled(101, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE,
                        date("2026-10-19"), date("2027-04-17"), NOW));
     }
 
@@ -106,8 +109,8 @@ class RollAvailabilityTest {
     void rollsARoomThatHasNeverBeenSeeded() {
         assertThat(AvailabilityMaintainer.rollsNeeded(
                 window("2026-10-12", "2027-04-10"),
-                List.of(new AvailabilityHorizonEntry(101, "Double", 2, null))))
-                .containsExactly(new RollAvailability(101, "Double", 2, date("2026-10-12"), date("2027-04-10")));
+                List.of(new AvailabilityHorizonEntry(101, "Double", 2, RATE, null))))
+                .containsExactly(new RollAvailability(101, "Double", 2, RATE, date("2026-10-12"), date("2027-04-10")));
     }
 
     @Test
@@ -130,7 +133,7 @@ class RollAvailabilityTest {
     void rollsNothingBeforeThereIsAWindow() {
         assertThat(AvailabilityMaintainer.rollsNeeded(
                 Optional.empty(),
-                List.of(new AvailabilityHorizonEntry(101, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, null))))
+                List.of(new AvailabilityHorizonEntry(101, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE, null))))
                 .isEmpty();
     }
 
@@ -141,16 +144,16 @@ class RollAvailabilityTest {
     }
 
     private static RoomAdded roomAdded(int roomNumber) {
-        return new RoomAdded(roomNumber, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY);
+        return new RoomAdded(roomNumber, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE);
     }
 
     private static AvailabilityRolled rolled(int roomNumber, String fromNight, String throughNight) {
-        return new AvailabilityRolled(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY,
+        return new AvailabilityRolled(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE,
                 date(fromNight), date(throughNight), SYNTHETIC_ROLLED_AT);
     }
 
     private static RollAvailability roll(int roomNumber, String fromNight, String throughNight) {
-        return new RollAvailability(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, date(fromNight), date(throughNight));
+        return new RollAvailability(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE, date(fromNight), date(throughNight));
     }
 
     private static Optional<BookingWindow> window(String weekOf, String requiredThrough) {
@@ -158,6 +161,6 @@ class RollAvailabilityTest {
     }
 
     private static AvailabilityHorizonEntry horizon(int roomNumber, String seededThrough) {
-        return new AvailabilityHorizonEntry(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, date(seededThrough));
+        return new AvailabilityHorizonEntry(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE, date(seededThrough));
     }
 }

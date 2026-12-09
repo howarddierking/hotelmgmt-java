@@ -50,6 +50,7 @@ class RollAvailabilityCommandHandler {
                 command.roomNumber(),
                 command.roomType(),
                 command.capacity(),
+                command.nightlyRate(),
                 command.fromNight(),
                 command.throughNight(),
                 clock.instant()));

@@ -2,7 +2,6 @@ package com.hotel.app.schedule;
 
 import com.hotel.core.extendbookingwindow.WeekElapsed;
 import com.hotel.core.extendbookingwindow.WeekElapsedTranslation;
-import com.hotel.core.rollavailability.AvailabilityMaintainer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,9 +11,11 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntSupplier;
 
 /**
  * The two things in this system that run on time rather than in response to a message.
@@ -25,11 +26,13 @@ import java.util.concurrent.TimeUnit;
  *       every Monday in the hotel's time zone. A tick for a week already extended is ignored by the
  *       domain, so a restart mid-week does no harm. Replacing this with a real external feed means
  *       calling {@link WeekElapsedTranslation#on} from that feed instead.</li>
- *   <li><strong>The Availability Maintainer's sweep</strong> runs every {@code sweepInterval}, from
- *       startup.</li>
+ *   <li><strong>The automations' sweeps</strong> run every {@code sweepInterval}, from startup: the
+ *       Availability Maintainer, the Check-out Automation, the Folio Settler and the Folio Mailer.
+ *       Each reads its read models and issues commands for whatever is due; the commands decide
+ *       from the events, so a sweep that acts on a stale read model does no harm.</li>
  * </ul>
  *
- * <p>Both run on one thread. A failure is logged and the schedule carries on: a scheduled task that
+ * <p>All run on one thread, so two sweeps never race each other. A failure is logged and the schedule carries on: a scheduled task that
  * throws is otherwise cancelled silently, and the window would quietly stop extending.
  */
 public final class HotelSchedule implements AutoCloseable {
@@ -41,26 +44,33 @@ public final class HotelSchedule implements AutoCloseable {
 
     private final ScheduleSettings settings;
     private final WeekElapsedTranslation weekElapsed;
-    private final AvailabilityMaintainer maintainer;
+    private final List<Sweep> sweeps;
     private final Clock clock;
     private final ScheduledExecutorService executor =
             Executors.newSingleThreadScheduledExecutor(runnable -> new Thread(runnable, "hotel-schedule"));
 
+    /**
+     * One automation's sweep: its model name, for the log, and the sweep itself, returning how many
+     * commands it issued.
+     */
+    public record Sweep(String automation, IntSupplier sweep) {
+    }
+
     /** @param clock the hotel's clock, in {@code settings.timeZone()}; the same one the domain gets. */
     public HotelSchedule(ScheduleSettings settings, Clock clock,
-                         WeekElapsedTranslation weekElapsed, AvailabilityMaintainer maintainer) {
+                         WeekElapsedTranslation weekElapsed, List<Sweep> sweeps) {
         this.settings = settings;
         this.clock = clock;
         this.weekElapsed = weekElapsed;
-        this.maintainer = maintainer;
+        this.sweeps = List.copyOf(sweeps);
     }
 
     public void start() {
         executor.execute(this::tickWeekElapsed);
-        executor.scheduleWithFixedDelay(this::sweep,
+        executor.scheduleWithFixedDelay(this::sweepAll,
                 0, settings.sweepInterval().toMillis(), TimeUnit.MILLISECONDS);
-        logger.info("Weekly clock running in {}; availability sweep every {}",
-                    settings.timeZone(), settings.sweepInterval());
+        logger.info("Weekly clock running in {}; {} automation sweeps every {}",
+                    settings.timeZone(), sweeps.size(), settings.sweepInterval());
     }
 
     private void tickWeekElapsed() {
@@ -88,14 +98,17 @@ public final class HotelSchedule implements AutoCloseable {
                 Duration.between(now, nextMonday).toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    private void sweep() {
-        try {
-            int rolled = maintainer.sweep();
-            if (rolled > 0) {
-                logger.info("Availability Maintainer rolled {} room(s)", rolled);
+    /** Each sweep fails on its own: one automation in trouble doesn't stop the others. */
+    private void sweepAll() {
+        for (Sweep sweep : sweeps) {
+            try {
+                int issued = sweep.sweep().getAsInt();
+                if (issued > 0) {
+                    logger.info("{} issued {} command(s)", sweep.automation(), issued);
+                }
+            } catch (RuntimeException e) {
+                logger.error("{} sweep failed", sweep.automation(), e);
             }
-        } catch (RuntimeException e) {
-            logger.error("Availability sweep failed", e);
         }
     }
 

@@ -3,7 +3,7 @@ package com.hotel.persistence.trackavailabilityhorizon;
 import com.hotel.core.trackavailabilityhorizon.AvailabilityHorizonEntry;
 import com.hotel.core.trackavailabilityhorizon.AvailabilityHorizonRepository;
 
-import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -11,13 +11,14 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import javax.sql.DataSource;
 
 /** Postgres adapter for the Availability Horizon read model. */
 public class JdbcAvailabilityHorizonRepository implements AvailabilityHorizonRepository {
 
     private static final String ADD_ROOM = """
-            INSERT INTO availability_horizon (room_number, room_type, capacity)
-            VALUES (?, ?, ?)
+            INSERT INTO availability_horizon (room_number, room_type, capacity, nightly_rate)
+            VALUES (?, ?, ?, ?)
             ON CONFLICT (room_number) DO NOTHING
             """;
 
@@ -26,7 +27,7 @@ public class JdbcAvailabilityHorizonRepository implements AvailabilityHorizonRep
             "UPDATE availability_horizon SET seeded_through = GREATEST(seeded_through, ?) WHERE room_number = ?";
 
     private static final String SELECT_ALL = """
-            SELECT room_number, room_type, capacity, seeded_through
+            SELECT room_number, room_type, capacity, nightly_rate, seeded_through
               FROM availability_horizon
              ORDER BY room_number
             """;
@@ -38,12 +39,13 @@ public class JdbcAvailabilityHorizonRepository implements AvailabilityHorizonRep
     }
 
     @Override
-    public void addRoom(int roomNumber, String roomType, int capacity) {
+    public void addRoom(int roomNumber, String roomType, int capacity, BigDecimal nightlyRate) {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(ADD_ROOM)) {
             statement.setInt(1, roomNumber);
             statement.setString(2, roomType);
             statement.setInt(3, capacity);
+            statement.setBigDecimal(4, nightlyRate);
             statement.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to add room " + roomNumber + " to the availability horizon", e);
@@ -73,6 +75,7 @@ public class JdbcAvailabilityHorizonRepository implements AvailabilityHorizonRep
                         rows.getInt("room_number"),
                         rows.getString("room_type"),
                         rows.getInt("capacity"),
+                        rows.getBigDecimal("nightly_rate"),
                         rows.getObject("seeded_through", LocalDate.class)));
             }
             return rooms;

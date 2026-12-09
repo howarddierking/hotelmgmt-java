@@ -206,6 +206,7 @@ while registering `ada@example.com` and `grace@example.com` never contend at all
 | [INV-8](logical-spec.md#inv-8--a-slice-is-not-part-of-an-entity) | `hotel-core` is a flat list of slice directories — see §3. |
 | [INV-9](logical-spec.md#inv-9--absence-of-derived-data-is-not-permission) | `RoomAvailabilityQueryHandler` counts the nights a room *has* and compares that to the nights requested, rather than looking for a night it lacks — see §5's read path. |
 | [INV-10](logical-spec.md#inv-10--each-execution-of-a-slice-is-one-trace) | `OpenTelemetrySpanFactory` names each trace's root for its slice from `ModelSlice`, and `hotel-otel-extension` drops traces no slice started — see §7. |
+| [INV-11](logical-spec.md#inv-11--an-external-effect-made-during-a-decision-does-not-outlive-a-failed-append) | Book Room takes the `ProcessingContext` and, once the hold is approved, registers `context.onError(...)` to void it, so a failed append releases the hold. Send Folio passes the booking id as the Email Gateway's idempotency key. **Settle Folio does not discharge it yet**: see [model-questions.md](model-questions.md). |
 
 Two Axon-specific traps that no invariant predicts:
 
@@ -218,6 +219,18 @@ Two Axon-specific traps that no invariant predicts:
 
 Both share the shape INV-4 warns about: a broken boundary does not throw, it comes back
 **empty**, and an empty boundary is indistinguishable from "nothing has happened yet".
+
+**A lost race is retried once.** When another writer appends to a boundary after a command read
+it, the event store rejects the append (`AppendEventsTransactionRejectedException`, from the
+in-memory store and Axon Server alike). That isn't the model's answer, so `ConflictRetry`
+registers a `RetryScheduler`, which Axon applies to the command bus, and the command is decided
+again straight away on the current facts. The loser of two Book Rooms then refuses with
+`room-unavailable`, as the model says. Only that rejection is retried, and only once: a second
+conflict fails as a 500. The first attempt's external effects are already undone by then
+(INV-11). The slice tests' fixture applies the same retry.
+
+A refusal decided by a service, such as `card-declined`, carries `DecidedFrom.SERVICE` and maps to
+**402**. A service's refusal is neither the request's fault (422) nor history's (409).
 
 Two conventions the first multi-branch slice, `book_room`, settled:
 
@@ -395,11 +408,24 @@ a generator should own.
 
 ## 6. Integration with the outside world
 
-`hotel-integration` is an anti-corruption layer in both directions. **Nothing is wired to it
-today** — the publisher and its Kafka connection are live, but no event in the current model has
-been chosen for export.
+`hotel-integration` is an anti-corruption layer in both directions. It holds three things:
 
-That is a decision rather than an omission. Every event published becomes a contract other
+- **The service adapters.** The model calls two services, the Payment Gateway and the Email
+  Gateway. Each is a port in `hotel-core/services` and an adapter here, registered as an Axon
+  component that the slice's configuration resolves. There are no real services yet, so the
+  adapters are in-process simulators. `SimulatedPaymentGateway` decides from the card token, which
+  the UI's simulated card fields mint from a test card number: `…0002` is declined at booking, and
+  `…9995` is declined at settlement. `SimulatedEmailGateway` logs each email and honours the
+  idempotency key. A real gateway is another adapter for the same port.
+- **One inbound consumer.** `PositionUpdatedConsumer` reads `hotel.position-updated.v1`
+  (contract `PositionUpdatedV1`, keyed by email) and hands each message to
+  `PositionUpdatedTranslation`, which sends Hotel Proximity Translator. It creates the topic if
+  it's missing, commits offsets by hand after each batch, and skips malformed messages and
+  refusals. On any other failure it seeks back and retries after a pause. `hotel-app` starts it
+  after the HTTP API and stops it first. Locally, post positions from the Redpanda Console.
+- **The publisher.** It is live, but no event in the current model has been chosen for export.
+
+Not publishing anything is a decision rather than an omission. Every event published becomes a contract other
 systems depend on and is expensive to withdraw, so events go on a topic when something outside
 genuinely needs them. Guest name and email are also personal data, which is worth putting on a
 broker deliberately rather than by default.
@@ -421,7 +447,7 @@ copy than this description.
 
 ### Translation and Automation: what runs on time
 
-Two slices are started by time rather than by a request, and both are run by `HotelSchedule` in
+Five slices are started by time rather than by a request, and all are run by `HotelSchedule` in
 `hotel-app`. The domain decides what happens; `hotel-app` only decides when.
 
 - **The weekly clock is the source of Week Elapsed** (`extend_booking_window`, a Translation). It
@@ -433,7 +459,7 @@ Two slices are started by time rather than by a request, and both are run by `Ho
   same method; nothing else changes. Week Elapsed itself is never stored: it is not one of the
   hotel's events.
 - **The Availability Maintainer runs as a sweep** (`roll_availability`, an Automation), every
-  `AVAILABILITY_SWEEP_INTERVAL` (default `PT5S`) from startup. Each sweep reads the Booking Window
+  `AUTOMATION_SWEEP_INTERVAL` (default `PT5S`) from startup. Each sweep reads the Booking Window
   and Availability Horizon read models and sends Roll Availability for every room behind the window.
   It is not triggered by the events that update those read models, because they update
   asynchronously: an event-triggered automation could look before they caught up and miss a room.
@@ -445,6 +471,14 @@ Two slices are started by time rather than by a request, and both are run by `Ho
   keeps idle sweeps out of the traces (INV-10): the port's SQL has no parent span, so the agent
   extension drops it. A sweep that rolls something starts a **Roll Availability** trace for each
   room it rolls.
+- **The other three automations are sweeps on the same interval and thread**, each with a static
+  `due(...)` that a unit test can call: the **Check-out Automation** reads the Guest Roster and
+  sends Check Out Departed Guest for every guest who is away after checkout (11:00 in the hotel's
+  zone, the 10:00 checkout plus an hour's grace), the **Folio Settler** sends Settle Folio for every
+  folio that is Checked out, and the **Folio Mailer** emails every Settled folio and records it
+  with Record Folio Sent. Each command decides again from the events, so a sweep that reads a
+  stale read model does nothing wrong; it repeats a no-op. One sweep failing doesn't stop the
+  others.
 
 ---
 
@@ -538,7 +572,9 @@ in concrete stores: the event history is authoritative, everything else is rebui
 Postgres is a cache with SQL access. Axon Server is the system of record. Back them up
 accordingly.
 
-There are two read models today, each owned by one slice and created by its own migration:
+Each read model is owned by one slice and created by its own migration. `V5__nightly_rate.sql`
+adds the nightly rate to the first three tables, and `held_by` to `room_availability`, so that a
+check-out frees only the nights its own booking held.
 
 | Table | Slice | Migration | Grain |
 |---|---|---|---|
@@ -546,8 +582,13 @@ There are two read models today, each owned by one slice and created by its own 
 | `room_inventory` | `view_room_inventory` | `V2__room_inventory.sql` | one row per room |
 | `booking_window` | `track_booking_window` | `V3__booking_window.sql` | a single row |
 | `availability_horizon` | `track_availability_horizon` | `V4__availability_horizon.sql` | one row per room |
+| `booking_lookup` | `view_booking_lookup` | `V6__booking_lookup.sql` | one row per booking |
+| `cleaning_schedule` | `view_cleaning_schedule` | `V7__cleaning_schedule.sql` | one row per booking |
+| `guest_roster` | `track_guest_presence` | `V8__guest_roster.sql` | one row per checked-in booking |
+| `folio` | `track_folio` | `V9__folio.sql` | one row per booking |
+| `sales_settlement` | `view_sales_report` | `V10__sales_report.sql` | one row per settled booking; the report is summed from it |
 
-Dropping either costs a replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
+Dropping any of them costs a replay and nothing else. Axon's tracking-token table sits beside it and is deliberately not under
 Flyway's control — Axon owns that DDL and creates it at startup.
 
 **A screen that writes and then reads has to allow for the lag.** The Room Management screen adds

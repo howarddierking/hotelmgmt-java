@@ -4,7 +4,6 @@ import com.hotel.core.viewroomavailability.RoomAvailability;
 import com.hotel.core.viewroomavailability.RoomAvailabilityRepository;
 import org.jspecify.annotations.Nullable;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,6 +11,8 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
 
 /**
  * Postgres adapter for {@link RoomAvailabilityRepository}.
@@ -25,7 +26,11 @@ import java.util.List;
  *       redelivered roll must leave a booked night booked;</li>
  *   <li>the booking is an {@code UPDATE}, so a night that was never seeded stays absent rather
  *       than appearing as a half-populated row. {@code RoomBooked} carries no room type or
- *       capacity, so there is nothing to insert even if that were wanted.</li>
+ *       capacity, so there is nothing to insert even if that were wanted. It records the booking
+ *       in {@code held_by};</li>
+ *   <li>an early checkout is an {@code UPDATE} guarded by {@code held_by}, so it frees only the
+ *       nights its own booking holds, and a redelivered checkout can't free a night someone has
+ *       booked since.</li>
  * </ul>
  *
  * <p>This adapter opens its own connection per call rather than joining the unit of work that
@@ -40,8 +45,8 @@ import java.util.List;
 public class JdbcRoomAvailabilityRepository implements RoomAvailabilityRepository {
 
     private static final String SEED = """
-            INSERT INTO room_availability (room_number, night, room_type, capacity, is_available)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO room_availability (room_number, night, room_type, capacity, nightly_rate, is_available)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (room_number, night) DO NOTHING
             """;
 
@@ -49,12 +54,17 @@ public class JdbcRoomAvailabilityRepository implements RoomAvailabilityRepositor
             "DELETE FROM room_availability WHERE room_number = ? AND night < ?";
 
     private static final String MARK_UNAVAILABLE = """
-            UPDATE room_availability SET is_available = FALSE
+            UPDATE room_availability SET is_available = FALSE, held_by = ?
              WHERE room_number = ? AND night = ?
             """;
 
+    private static final String MARK_AVAILABLE = """
+            UPDATE room_availability SET is_available = TRUE, held_by = NULL
+             WHERE room_number = ? AND night = ? AND held_by = ?
+            """;
+
     private static final String SELECT_NIGHTS = """
-            SELECT room_number, night, room_type, capacity, is_available
+            SELECT room_number, night, room_type, capacity, nightly_rate, is_available
               FROM room_availability
              WHERE night >= ? AND night < ?
                AND capacity >= ?
@@ -82,7 +92,8 @@ public class JdbcRoomAvailabilityRepository implements RoomAvailabilityRepositor
                 statement.setObject(2, night.night());
                 statement.setString(3, night.roomType());
                 statement.setInt(4, night.capacity());
-                statement.setBoolean(5, night.isAvailable());
+                statement.setBigDecimal(5, night.nightlyRate());
+                statement.setBoolean(6, night.isAvailable());
                 statement.addBatch();
             }
             statement.executeBatch();
@@ -105,21 +116,42 @@ public class JdbcRoomAvailabilityRepository implements RoomAvailabilityRepositor
     }
 
     @Override
-    public void markUnavailable(int roomNumber, List<LocalDate> nights) {
+    public void markUnavailable(int roomNumber, List<LocalDate> nights, UUID bookingId) {
         if (nights.isEmpty()) {
             return;
         }
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(MARK_UNAVAILABLE)) {
             for (LocalDate night : nights) {
-                statement.setInt(1, roomNumber);
-                statement.setObject(2, night);
+                statement.setObject(1, bookingId);
+                statement.setInt(2, roomNumber);
+                statement.setObject(3, night);
                 statement.addBatch();
             }
             statement.executeBatch();
         } catch (SQLException e) {
             throw new IllegalStateException(
                     "Failed to mark nights unavailable for room " + roomNumber, e);
+        }
+    }
+
+    @Override
+    public void markAvailable(int roomNumber, List<LocalDate> nights, UUID bookingId) {
+        if (nights.isEmpty()) {
+            return;
+        }
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(MARK_AVAILABLE)) {
+            for (LocalDate night : nights) {
+                statement.setInt(1, roomNumber);
+                statement.setObject(2, night);
+                statement.setObject(3, bookingId);
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    "Failed to give back nights of room " + roomNumber + " held by " + bookingId, e);
         }
     }
 
@@ -163,6 +195,7 @@ public class JdbcRoomAvailabilityRepository implements RoomAvailabilityRepositor
                 rs.getObject("night", LocalDate.class),
                 rs.getString("room_type"),
                 rs.getInt("capacity"),
+                rs.getBigDecimal("nightly_rate"),
                 rs.getBoolean("is_available")
         );
     }

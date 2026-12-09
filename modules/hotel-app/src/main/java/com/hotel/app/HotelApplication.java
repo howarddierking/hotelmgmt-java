@@ -4,9 +4,14 @@ import com.hotel.api.HotelApi;
 import com.hotel.app.observability.OpenTelemetrySpanFactory;
 import com.hotel.app.schedule.HotelSchedule;
 import com.hotel.core.HotelDomainConfiguration;
+import com.hotel.core.checkoutautomation.CheckOutAutomation;
 import com.hotel.core.extendbookingwindow.WeekElapsedTranslation;
+import com.hotel.core.hotelproximitytranslator.PositionUpdatedTranslation;
 import com.hotel.core.rollavailability.AvailabilityMaintainer;
+import com.hotel.core.sendfolio.FolioMailer;
+import com.hotel.core.settlefolio.FolioSettler;
 import com.hotel.integration.IntegrationConfiguration;
+import com.hotel.integration.inbound.PositionUpdatedConsumer;
 import com.hotel.persistence.PersistenceConfiguration;
 import io.axoniq.framework.axonserver.connector.api.AxonServerConfiguration;
 import org.axonframework.common.configuration.AxonConfiguration;
@@ -21,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.util.List;
 
 /**
  * The composition root — the one place that knows about every module.
@@ -31,7 +37,7 @@ import java.time.Clock;
  *       token store, integration publisher);</li>
  *   <li>the domain registers its slices;</li>
  *   <li>Axon starts, which starts the event processors;</li>
- *   <li>only then are the inbound doors opened — HTTP, then Kafka.</li>
+ *   <li>only then are the inbound doors opened — HTTP, then Kafka, then the schedule.</li>
  * </ol>
  * Accepting traffic before the processors are running would serve reads from a read model
  * that is not yet catching up.
@@ -48,6 +54,7 @@ public final class HotelApplication {
     private AxonConfiguration axonConfiguration;
     private HotelApi api;
     private HotelSchedule schedule;
+    private PositionUpdatedConsumer positions;
 
     public HotelApplication(HotelSettings settings) {
         this.settings = settings;
@@ -79,11 +86,25 @@ public final class HotelApplication {
         api = new HotelApi(settings.api(), commandGateway, queryGateway);
         logger.info("HTTP API listening on port {}", api.start());
 
+        positions = new PositionUpdatedConsumer(
+                settings.integration(),
+                axonConfiguration.getComponent(PositionUpdatedTranslation.class),
+                jsonMapper);
+        positions.start();
+
         schedule = new HotelSchedule(
                 settings.schedule(),
                 clock,
                 axonConfiguration.getComponent(WeekElapsedTranslation.class),
-                axonConfiguration.getComponent(AvailabilityMaintainer.class));
+                List.of(
+                        new HotelSchedule.Sweep("Availability Maintainer",
+                                axonConfiguration.getComponent(AvailabilityMaintainer.class)::sweep),
+                        new HotelSchedule.Sweep("Check-out Automation",
+                                axonConfiguration.getComponent(CheckOutAutomation.class)::sweep),
+                        new HotelSchedule.Sweep("Folio Settler",
+                                axonConfiguration.getComponent(FolioSettler.class)::sweep),
+                        new HotelSchedule.Sweep("Folio Mailer",
+                                axonConfiguration.getComponent(FolioMailer.class)::sweep)));
         schedule.start();
 
         logger.info("Hotel application started");
@@ -130,9 +151,9 @@ public final class HotelApplication {
         configurer = PersistenceConfiguration.configure(configurer, settings.database());
 
         // --- The domain ------------------------------------------------------------------
-        configurer = HotelDomainConfiguration.configure(configurer, clock);
+        configurer = HotelDomainConfiguration.configure(configurer, clock, settings.grounds());
 
-        // --- Outbound integration --------------------------------------------------------
+        // --- Integration: Kafka, and the gateways the model calls ------------------------
         configurer = IntegrationConfiguration.configure(configurer, settings.integration(), jsonMapper);
 
         return configurer;
@@ -143,6 +164,11 @@ public final class HotelApplication {
         closeQuietly("Schedule", () -> {
             if (schedule != null) {
                 schedule.close();
+            }
+        });
+        closeQuietly("Position consumer", () -> {
+            if (positions != null) {
+                positions.close();
             }
         });
         closeQuietly("HTTP API", () -> {

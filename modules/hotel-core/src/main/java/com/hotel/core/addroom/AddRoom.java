@@ -3,6 +3,8 @@ package com.hotel.core.addroom;
 import com.hotel.core.shared.Require;
 import org.axonframework.modelling.annotation.TargetEntityId;
 
+import java.math.BigDecimal;
+
 /**
  * Add a physical room to the hotel's inventory.
  *
@@ -13,10 +15,11 @@ import org.axonframework.modelling.annotation.TargetEntityId;
  * guard against. The model states no range for them, so none is invented here (TR-1); a
  * malformed request is rejected at the edge in {@code RoomRoutes}.
  */
-public record AddRoom(int roomNumber, int floor, String roomType, int capacity) {
+public record AddRoom(int roomNumber, int floor, String roomType, int capacity, BigDecimal nightlyRate) {
 
     public AddRoom {
         roomType = Require.text(roomType, "roomType");
+        nightlyRate = Require.present(nightlyRate, "nightlyRate");
     }
 
     @TargetEntityId

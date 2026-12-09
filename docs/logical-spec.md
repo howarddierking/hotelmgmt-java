@@ -2,7 +2,7 @@
 
 **What must be true of any implementation of this model.**
 
-**Version 1.3.0.** Pinned by [`provenance.json`](../provenance.json); changing a
+**Version 1.4.0.** Pinned by [`provenance.json`](../provenance.json); changing a
 requirement id or its meaning is a version bump.
 
 This document names no technology. It sits between the event model — which says *what the
@@ -152,6 +152,22 @@ belong to no slice, telemetry stops describing the model. Linking rather than ne
 trace a bounded size: a replay of a year of history does not hang off the request that happened
 to start it.
 
+### INV-11 — An external effect made during a decision does not outlive a failed append
+
+When a slice calls a service outside the system while deciding, and the call has an effect there,
+such as a hold placed on a card, then one of two things must hold:
+
+- if the decision's events are not stored, because the append fails or another writer got there
+  first, the effect is undone; or
+- the call is idempotent, so that retrying the decision repeats the call harmlessly instead of
+  making the effect twice.
+
+A slice whose call satisfies neither has a defect, even when the happy path works.
+
+*Why:* the append is where the decision becomes true. An effect made before it and kept after it
+failed is a fact in the outside world with no event that explains it: money held on a card for a
+booking that does not exist. Nothing in the event history will ever lead anyone to undo it.
+
 ---
 
 ## Transcription rules
@@ -203,6 +219,16 @@ which is a defect to raise against the model under TR-1, not to paper over in th
 
 Where a model's element declarations and its test declarations disagree about which fields
 exist, the declarations win. The omission is a partial list, not a narrower type.
+
+### TR-6 — A test's service response is the service's reply, and an unanswered call fails
+
+When a model test gives a `response[...]` for a service call, that is the reply the service
+returns in the test, and the test double returns exactly it. A call the slice makes that the test
+gives no response for fails the test rather than receiving a default.
+
+*Why:* a default reply is a decision about the outside world that the test's author did not
+make, and a test that passes on one asserts nothing about that call. If the slice makes a call
+the model did not foresee, that is something to raise against the model (TR-1).
 
 ---
 

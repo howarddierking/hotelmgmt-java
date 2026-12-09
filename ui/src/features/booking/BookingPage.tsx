@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ApiError } from '../../api/client'
+import { money } from '../../api/money'
 import { ANY_ROOM_TYPE, bookingApi, type AvailabilitySearch, type AvailableRoom } from './api'
+import { TEST_CARDS, tokenizeCard } from './simulatedCardFields'
 
 /**
  * The UI half of the `view_room_availability` and `book_room` slices: the Guest's Booking Screen.
@@ -12,6 +14,10 @@ import { ANY_ROOM_TYPE, bookingApi, type AvailabilitySearch, type AvailableRoom 
  * re-running the search straight after a booking can still list the room just booked. A 201
  * means the booking exists, so the screen drops that room from the results at once. It keeps it
  * hidden for that search even if a re-search arrives before the projection catches up.
+ *
+ * Each room shows its nightly rate. The guest pays by card: the card fields tokenize the card in the
+ * browser (simulated here, see simulatedCardFields.ts), and only the token goes with the booking.
+ * The server prices the stay and holds 75% of it on the card; the screen never works out a price.
  */
 export function BookingPage() {
   const [checkIn, setCheckIn] = useState('')
@@ -27,6 +33,9 @@ export function BookingPage() {
   const [booked, setBooked] = useState<number[]>([])
   const [bookingError, setBookingError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
+  const [cardNumber, setCardNumber] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [cvc, setCvc] = useState('')
 
   const complete =
     checkIn !== '' && checkOut !== '' && capacity.trim() !== '' && roomType.trim() !== ''
@@ -57,15 +66,29 @@ export function BookingPage() {
     if (searched === null) {
       return
     }
-    setBooking(room.roomNumber)
     setBookingError(null)
     setConfirmation(null)
+    let cardToken: string
+    try {
+      const [month, year] = expiry.split('/').map((part) => Number(part.trim()))
+      cardToken = tokenizeCard({
+        cardNumber,
+        expiryMonth: month,
+        expiryYear: year < 100 ? 2000 + year : year,
+        cvc: cvc.trim(),
+      })
+    } catch (e) {
+      setBookingError(e instanceof Error ? e.message : 'Check the card details')
+      return
+    }
+    setBooking(room.roomNumber)
     try {
       const result = await bookingApi.book({
         email: email.trim(),
         roomNumber: room.roomNumber,
         checkIn: searched.checkIn,
         checkOut: searched.checkOut,
+        cardToken,
       })
       setBooked((rooms) => [...rooms, room.roomNumber])
       setConfirmation(
@@ -73,8 +96,9 @@ export function BookingPage() {
       )
       void refreshResults(searched)
     } catch (e) {
-      // A refused rule arrives as a 409 or 422 with the server's message: room-unavailable,
-      // guest-not-registered, room-not-found or invalid-stay-dates.
+      // A refused rule arrives with the server's message: a 409 or 422 for room-unavailable,
+      // guest-not-registered, room-not-found, invalid-stay-dates, stay-in-past or
+      // booking-window-exceeded, and a 402 for card-declined.
       setBookingError(e instanceof ApiError ? e.message : 'Could not book the room')
     } finally {
       setBooking(null)
@@ -91,7 +115,8 @@ export function BookingPage() {
   }
 
   const shown = rooms?.filter((room) => !booked.includes(room.roomNumber)) ?? null
-  const canBook = email.trim() !== '' && booking === null
+  const canBook =
+    email.trim() !== '' && cardNumber.trim() !== '' && expiry.trim() !== '' && cvc.trim() !== '' && booking === null
 
   return (
     <main className="page">
@@ -170,12 +195,49 @@ export function BookingPage() {
                   required
                 />
               </label>
+              <fieldset className="card-fields">
+                <legend>Card (simulated payment gateway)</legend>
+                <label>
+                  Card number
+                  <input
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    placeholder="4242 4242 4242 4242"
+                  />
+                </label>
+                <label>
+                  Expiry
+                  <input
+                    autoComplete="off"
+                    value={expiry}
+                    onChange={(e) => setExpiry(e.target.value)}
+                    placeholder="MM/YY"
+                  />
+                </label>
+                <label>
+                  CVC
+                  <input
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={cvc}
+                    onChange={(e) => setCvc(e.target.value)}
+                    placeholder="123"
+                  />
+                </label>
+                <p className="muted">
+                  Test cards:{' '}
+                  {TEST_CARDS.map((card) => `${card.number} (${card.outcome.toLowerCase()})`).join(', ')}.
+                </p>
+              </fieldset>
               <table>
                 <thead>
                   <tr>
                     <th>Room</th>
                     <th>Type</th>
                     <th>Sleeps</th>
+                    <th>Per night</th>
                     <th />
                   </tr>
                 </thead>
@@ -185,6 +247,7 @@ export function BookingPage() {
                       <td>{room.roomNumber}</td>
                       <td>{room.roomType}</td>
                       <td>{room.capacity}</td>
+                      <td>{money(room.nightlyRate)}</td>
                       <td>
                         <button type="button" disabled={!canBook} onClick={() => void onBook(room)}>
                           {booking === room.roomNumber ? 'Booking…' : 'Book'}

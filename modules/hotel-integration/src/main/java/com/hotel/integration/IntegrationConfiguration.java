@@ -1,12 +1,21 @@
 package com.hotel.integration;
 
+import com.hotel.core.services.EmailGateway;
+import com.hotel.core.services.PaymentGateway;
+import com.hotel.integration.gateways.SimulatedEmailGateway;
+import com.hotel.integration.gateways.SimulatedPaymentGateway;
 import com.hotel.integration.outbound.IntegrationEventPublisher;
 import com.hotel.integration.outbound.KafkaIntegrationEventPublisher;
 import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Registers the Kafka publisher. <strong>No slices are wired to it yet.</strong>
+ * Registers the Kafka publisher and the stand-ins for the services the model calls: the Payment
+ * Gateway and the Email Gateway. <strong>No slices publish yet.</strong>
+ *
+ * <p>The gateways are simulators (see {@link SimulatedPaymentGateway}), because there are no real
+ * services to call. A real one is a different adapter for the same domain port; nothing in
+ * {@code hotel-core} changes.
  *
  * <p>The machinery is here and working; nothing in the current event model has been chosen for
  * export. That restraint is deliberate: every event published becomes a contract other systems
@@ -23,6 +32,10 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Register it here on its own {@code PooledStreamingEventProcessorModule}, so it gets its
  *       own tracking token and can lag or replay without affecting read models.</li>
  * </ol>
+ *
+ * <h2>Inbound</h2>
+ * <p>{@link com.hotel.integration.inbound.PositionUpdatedConsumer} is the first. It is not driven by
+ * the event store, so the composition root starts and stops it directly.
  *
  * <h2>Adding an inbound slice</h2>
  * <p>Consume the topic, translate to a <em>command</em> — never straight to an event — and let
@@ -43,7 +56,9 @@ public final class IntegrationConfiguration {
         var publisher = new KafkaIntegrationEventPublisher(settings.bootstrapServers(), jsonMapper);
 
         return configurer.componentRegistry(registry -> registry
-                .registerComponent(IntegrationEventPublisher.class, cfg -> publisher));
+                .registerComponent(IntegrationEventPublisher.class, cfg -> publisher)
+                .registerComponent(PaymentGateway.class, cfg -> new SimulatedPaymentGateway())
+                .registerComponent(EmailGateway.class, cfg -> new SimulatedEmailGateway()));
     }
 
     private IntegrationConfiguration() {

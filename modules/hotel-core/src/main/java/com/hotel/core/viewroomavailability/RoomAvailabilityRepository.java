@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Port. The domain states what it needs from storage; it does not state how.
@@ -32,14 +33,27 @@ public interface RoomAvailabilityRepository {
     void removeNightsBefore(int roomNumber, LocalDate night);
 
     /**
-     * Marks the given nights of one room unavailable, ignoring nights that have no row.
+     * Marks the given nights of one room unavailable, held by {@code bookingId}, ignoring nights
+     * that have no row.
      *
      * <p>Ignoring rather than inserting is forced by the model: {@code Room Booked} carries no
      * {@code roomType} or {@code capacity}, so there is nothing to build a complete row out of. A
      * booking outside the seeded window therefore records nothing here — and needs to record
      * nothing, because a query over unseeded nights already matches no room (INV-9).
+     *
+     * <p>The holder is not part of the model's row. It is storage bookkeeping that makes
+     * {@link #markAvailable} safe to redeliver.
      */
-    void markUnavailable(int roomNumber, List<LocalDate> nights);
+    void markUnavailable(int roomNumber, List<LocalDate> nights, UUID bookingId);
+
+    /**
+     * Marks available those of the given nights that {@code bookingId} holds, ignoring every other
+     * night, held or not.
+     *
+     * <p>Only the holder's nights: a night an early checkout freed may since have been booked by
+     * someone else, and a redelivered checkout must not hand it back out.
+     */
+    void markAvailable(int roomNumber, List<LocalDate> nights, UUID bookingId);
 
     /**
      * Every row in the half-open night range {@code [fromNight, untilNight)} for rooms that can

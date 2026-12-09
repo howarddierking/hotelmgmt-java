@@ -45,7 +45,8 @@ class AddRoomCommandHandler {
                 command.roomNumber(),
                 command.floor(),
                 command.roomType(),
-                command.capacity()));
+                command.capacity(),
+                command.nightlyRate()));
     }
 
     /**

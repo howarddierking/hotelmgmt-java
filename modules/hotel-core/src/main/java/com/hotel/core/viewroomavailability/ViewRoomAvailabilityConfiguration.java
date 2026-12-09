@@ -5,6 +5,8 @@ import org.axonframework.eventsourcing.configuration.EventSourcingConfigurer;
 import org.axonframework.messaging.eventhandling.configuration.EventProcessorModule;
 import org.axonframework.messaging.queryhandling.configuration.QueryHandlingModule;
 
+import java.time.Clock;
+
 /**
  * Wires the slice: one streaming processor feeding the projection, plus the query handler that
  * serves what it built.
@@ -31,13 +33,14 @@ public final class ViewRoomAvailabilityConfiguration {
             .handling("view_room_availability", "View Room Availability", FindAvailableRooms.class)
             .runningProcessor(PROCESSOR_NAME);
 
-    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer) {
+    /** @param clock the hotel's clock: today's date for the query, and the zone a checkout's day is read in. */
+    public static EventSourcingConfigurer configure(EventSourcingConfigurer configurer, Clock clock) {
         var projectionProcessor = EventProcessorModule
                 .pooledStreaming(PROCESSOR_NAME)
                 .eventHandlingComponents(components -> components.autodetected(
                         "RoomAvailabilityProjection",
                         cfg -> new RoomAvailabilityProjection(
-                                cfg.getComponent(RoomAvailabilityRepository.class))
+                                cfg.getComponent(RoomAvailabilityRepository.class), clock.getZone())
                 ))
                 .notCustomized();
 
@@ -46,7 +49,7 @@ public final class ViewRoomAvailabilityConfiguration {
                 .queryHandlers()
                 .autodetectedQueryHandlingComponent(
                         cfg -> new RoomAvailabilityQueryHandler(
-                                cfg.getComponent(RoomAvailabilityRepository.class))
+                                cfg.getComponent(RoomAvailabilityRepository.class), clock)
                 )
                 .build();
 

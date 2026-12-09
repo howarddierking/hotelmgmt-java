@@ -5,6 +5,7 @@ import org.axonframework.eventsourcing.annotation.EventTag;
 import org.axonframework.messaging.core.QualifiedName;
 import org.axonframework.messaging.eventhandling.annotation.Event;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -30,6 +31,8 @@ public record AvailabilityRolled(
         String roomType,
 
         int capacity,
+
+        BigDecimal nightlyRate,
 
         LocalDate fromNight,
 

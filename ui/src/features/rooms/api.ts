@@ -5,6 +5,8 @@ export interface AddRoomRequest {
   floor: number
   roomType: string
   capacity: number
+  /** The price of one night in the room. */
+  nightlyRate: number
 }
 
 export interface AddRoomResponse {
@@ -17,6 +19,7 @@ export interface InventoryRoom {
   floor: number
   roomType: string
   capacity: number
+  nightlyRate: number
 }
 
 export interface RoomInventoryResponse {

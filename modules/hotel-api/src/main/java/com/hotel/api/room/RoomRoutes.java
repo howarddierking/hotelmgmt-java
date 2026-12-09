@@ -52,7 +52,8 @@ public final class RoomRoutes {
                     request.roomNumber(),
                     request.floor(),
                     request.roomType().trim(),
-                    request.capacity()));
+                    request.capacity(),
+                    request.nightlyRate()));
 
             ctx.status(HttpStatus.CREATED)
                .json(new RoomDtos.AddRoomResponse(request.roomNumber()));
@@ -94,6 +95,9 @@ public final class RoomRoutes {
         }
         if (request.capacity() == null) {
             throw new BadRequestException("capacity is required");
+        }
+        if (request.nightlyRate() == null) {
+            throw new BadRequestException("nightlyRate is required");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.hotel.core.trackavailabilityhorizon;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -13,7 +14,7 @@ import java.util.List;
 public interface AvailabilityHorizonRepository {
 
     /** Adds the room's row, not yet seeded, unless it already has one. */
-    void addRoom(int roomNumber, String roomType, int capacity);
+    void addRoom(int roomNumber, String roomType, int capacity, BigDecimal nightlyRate);
 
     /** Sets the room's seededThrough to {@code throughNight} if that is later than the current value. */
     void recordSeededThrough(int roomNumber, LocalDate throughNight);

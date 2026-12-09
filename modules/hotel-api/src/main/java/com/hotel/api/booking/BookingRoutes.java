@@ -1,30 +1,32 @@
 package com.hotel.api.booking;
 
-import com.hotel.api.BadRequestException;
+import com.hotel.api.Fields;
 import com.hotel.core.bookroom.BookRoom;
+import com.hotel.core.viewbookinglookup.LookUpBookingRoom;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.HttpStatus;
+import io.javalin.http.NotFoundResponse;
 import org.axonframework.messaging.commandhandling.gateway.CommandGateway;
-import org.jspecify.annotations.Nullable;
+import org.axonframework.messaging.queryhandling.gateway.QueryGateway;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
 /**
- * HTTP surface for the {@code book_room} slice.
+ * HTTP surface for the {@code book_room} and {@code view_booking_lookup} slices.
  *
  * <p>Shape validation only. Whether the room exists, whether the guest is registered, whether the
- * dates are in order and whether the room is free are all the domain's decisions, and come back as
- * a 409 or 422 with the model's code. Checking any of them here would be a second copy of a rule —
- * and for the history-based ones, a race.
+ * dates are in order, in the past or too far out, whether the room is free and whether the card is
+ * accepted are all the domain's decisions, and come back as a 402, 409 or 422 with the model's code.
+ * Checking any of them here would be a second copy of a rule, and for the history-based ones, a race.
  */
 public final class BookingRoutes {
 
     private final CommandGateway commandGateway;
+    private final QueryGateway queryGateway;
 
-    public BookingRoutes(CommandGateway commandGateway) {
+    public BookingRoutes(CommandGateway commandGateway, QueryGateway queryGateway) {
         this.commandGateway = commandGateway;
+        this.queryGateway = queryGateway;
     }
 
     public void register(RoutesConfig routes) {
@@ -32,38 +34,27 @@ public final class BookingRoutes {
             var request = ctx.bodyAsClass(BookingDtos.BookRoomRequest.class);
 
             var command = new BookRoom(
-                    requiredText(request.email(), "email"),
-                    requiredRoomNumber(request.roomNumber()),
-                    requiredDate(request.checkIn(), "checkIn"),
-                    requiredDate(request.checkOut(), "checkOut"));
+                    Fields.text(request.email(), "email"),
+                    Fields.number(request.roomNumber(), "roomNumber"),
+                    Fields.date(request.checkIn(), "checkIn"),
+                    Fields.date(request.checkOut(), "checkOut"),
+                    Fields.text(request.cardToken(), "cardToken"));
 
             UUID bookingId = commandGateway.sendAndWait(command, UUID.class);
 
             ctx.status(HttpStatus.CREATED)
                .json(new BookingDtos.BookRoomResponse(bookingId));
         });
-    }
 
-    private static String requiredText(@Nullable String value, String field) {
-        if (value == null || value.isBlank()) {
-            throw new BadRequestException(field + " is required");
-        }
-        return value.trim();
-    }
-
-    private static int requiredRoomNumber(@Nullable Integer value) {
-        if (value == null) {
-            throw new BadRequestException("roomNumber is required");
-        }
-        return value;
-    }
-
-    private static LocalDate requiredDate(@Nullable String value, String field) {
-        String text = requiredText(value, field);
-        try {
-            return LocalDate.parse(text);
-        } catch (DateTimeParseException e) {
-            throw new BadRequestException(field + " must be a date in the form YYYY-MM-DD");
-        }
+        // Booking Lookup. A booking the lookup doesn't know is a 404; it may also be one booked a
+        // moment ago that the projection hasn't caught up with, which the screen says.
+        routes.get("/api/bookings/{bookingId}/room", ctx -> {
+            UUID bookingId = Fields.bookingId(ctx.pathParam("bookingId"));
+            var result = queryGateway.query(new LookUpBookingRoom(bookingId), LookUpBookingRoom.Result.class).join();
+            if (result.roomNumber() == null) {
+                throw new NotFoundResponse("No booking with that id");
+            }
+            ctx.json(new BookingDtos.BookingRoomResponse(bookingId, result.roomNumber()));
+        });
     }
 }

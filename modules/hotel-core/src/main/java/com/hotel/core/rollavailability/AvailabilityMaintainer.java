@@ -44,7 +44,8 @@ public final class AvailabilityMaintainer {
 
     /**
      * The rule, separated from the reading and dispatching so the model's automation tests can
-     * state it directly: each room behind the window is rolled from the window's weekOf through
+     * state it directly: each room behind the window is rolled, with its type, capacity and nightly
+     * rate, from the window's weekOf through
      * its requiredThrough, and with no window nothing is.
      */
     static List<RollAvailability> rollsNeeded(Optional<BookingWindow> window, List<AvailabilityHorizonEntry> rooms) {
@@ -55,7 +56,7 @@ public final class AvailabilityMaintainer {
         return rooms.stream()
                     .filter(room -> room.isBehind(current.requiredThrough()))
                     .map(room -> new RollAvailability(
-                            room.roomNumber(), room.roomType(), room.capacity(),
+                            room.roomNumber(), room.roomType(), room.capacity(), room.nightlyRate(),
                             current.weekOf(), current.requiredThrough()))
                     .toList();
     }

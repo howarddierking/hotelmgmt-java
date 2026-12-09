@@ -6,19 +6,21 @@ import org.axonframework.messaging.core.QualifiedName;
 import org.axonframework.messaging.eventhandling.annotation.Event;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * A guest has left, and their booking no longer holds the room.
  *
- * <p><strong>Nothing writes this event yet</strong> — {@code check_out_automation} is not
- * implemented. The record exists because {@code book_room} reads it: a checked-out booking stops
- * blocking its room. Its field list is transcribed from the model's {@code check-out-automation}
- * slice, which declares it.
+ * <p>Written by two slices: {@code check_out}, when the guest checks out themselves, and
+ * {@code check_out_automation}, for a guest who left after their stay ended. It carries the
+ * booking's {@code checkOut} date so that an early checkout can give back the nights the guest no
+ * longer needs.
  *
- * <p>All three identifying components are tagged, as the model stars them: {@code book_room}
- * selects this event {@code by roomNumber}, while other slices select it by {@code bookingId} and
- * {@code email}. Tagging is not retroactive (INV-4).
+ * <p>All three identifying components are tagged, as the model stars them: {@code book_room},
+ * {@code check_in} and {@code ready_room} select this event {@code by roomNumber}; {@code check_out}
+ * and {@code settle_folio} by {@code bookingId}; {@code hotel_proximity_translator} by {@code email}.
+ * Tagging is not retroactive (INV-4).
  */
 @Event(namespace = CheckedOut.NAMESPACE, name = CheckedOut.NAME)
 public record CheckedOut(
@@ -31,6 +33,8 @@ public record CheckedOut(
 
         @EventTag(key = HotelTags.EMAIL)
         String email,
+
+        LocalDate checkOut,
 
         Instant checkedOutAt
 ) {

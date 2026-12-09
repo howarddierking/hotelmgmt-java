@@ -406,10 +406,38 @@ Two cases beyond the model's own, and both catch failures nothing else will:
 
 ## An automation slice
 
-A stateless `@EventHandler` that reacts to an event by sending a command or calling a service —
-"when a guest registers, send a welcome email". Same registration shape as a
-projection: its own `PooledStreamingEventProcessorModule` with its own tracking token, so a
-misbehaving automation cannot stall a read model.
+An automation is a **sweep**, not an event handler: a component with a `sweep()` method that
+reads the read models the model draws into it, through their repository ports, and sends a
+command for each row that is due. `HotelSchedule` runs it on an interval; add one line for it in
+`HotelApplication`. Keep the "is it due?" logic in a static method that takes the rows and the
+time, so it can be tested without a schedule. Then make the command decide again from the events,
+so a sweep that acts on a stale read model does nothing wrong: Roll Availability, Check Out
+Departed Guest and Settle Folio all treat "already done" as a no-op.
+
+Why not an `@EventHandler`: the read models it reads are updated asynchronously, so a handler
+triggered by the same events can look before they've caught up and miss work. A sweep catches
+whatever the last one missed.
+
+---
+
+## Calling a service
+
+When a slice calls a service the model declares (Payment Gateway, Email Gateway):
+
+1. **A port in `hotel-core/services`**, one nested request record per call with its own nested
+   `Reply`, named as the model names the call. An adapter in `hotel-integration` implements it and
+   is registered as a component; the slice's configuration resolves it with
+   `c.getComponent(Port.class)`.
+2. **A refusal the service decides** is a `DomainRuleViolatedException` with `DecidedFrom.SERVICE`,
+   which the API maps to 402.
+3. **[INV-11](logical-spec.md#inv-11--an-external-effect-made-during-a-decision-does-not-outlive-a-failed-append).**
+   If the call has an effect, either undo it when the append fails, or make it idempotent. To
+   undo it, take a `ProcessingContext` parameter in the handler and register
+   `context.onError(...)` once the effect has been made, as Book Room does for the hold. To make it
+   idempotent, pass a key the gateway deduplicates on.
+4. **Tests ([TR-6](logical-spec.md#tr-6--a-tests-service-response-is-the-services-reply-and-an-unanswered-call-fails)).**
+   Use the stub in `src/test/.../services`: queue the model's `response[...]` with
+   `respondTo…(...)` before the `when`. A call with no queued reply throws, which fails the test.
 
 ---
 
@@ -428,8 +456,8 @@ than the domain. The domain-side independence is already secured in `hotel-core`
 
 Error mapping is already handled centrally: `BadRequestException` → **400** (with the model's
 code when it names one for the malformation), `DomainRuleViolatedException` → **409** when
-decided from history or **422** when decided from the request, with its stable `code`, and
-anything else → **500**. Give every domain exception the model's `code`, and never make the UI
+decided from history, **422** when decided from the request, or **402** when a service refused it,
+with its stable `code`, and anything else → **500**. Give every domain exception the model's `code`, and never make the UI
 parse a message.
 
 ---

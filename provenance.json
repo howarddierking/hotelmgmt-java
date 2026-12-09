@@ -7,7 +7,7 @@
       "package": "@howarddierking/mermaid-event-model",
       "version": "0.7.0",
       "repository": "git@github.com:howarddierking/mermaid-event-model.git",
-      "consumedBy": "none yet — this app does not render models in-repo",
+      "consumedBy": "none yet \u2014 this app does not render models in-repo",
       "status": "available"
     },
     "skills": {
@@ -28,7 +28,7 @@
     },
     "logicalSpec": {
       "document": "docs/logical-spec.md",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "status": "vendored",
       "scope": "Applies to any DCB model, not just this application. Graduates to the method tier when a second application exists.",
       "requirements": [
@@ -42,11 +42,13 @@
         "INV-8",
         "INV-9",
         "INV-10",
+        "INV-11",
         "TR-1",
         "TR-2",
         "TR-3",
         "TR-4",
-        "TR-5"
+        "TR-5",
+        "TR-6"
       ]
     }
   },
@@ -101,7 +103,25 @@
     "implemented": [
       "register",
       "add_room",
-      "view_room_availability"
+      "view_room_availability",
+      "book_room",
+      "view_room_inventory",
+      "extend_booking_window",
+      "track_booking_window",
+      "track_availability_horizon",
+      "roll_availability",
+      "check_in",
+      "check_out",
+      "ready_room",
+      "view_booking_lookup",
+      "view_cleaning_schedule",
+      "track_guest_presence",
+      "check_out_automation",
+      "hotel_proximity_translator",
+      "track_folio",
+      "settle_folio",
+      "send_folio",
+      "view_sales_report"
     ]
   }
 }

@@ -5,6 +5,7 @@ import com.hotel.core.events.RoomAdded;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -17,6 +18,7 @@ class TrackAvailabilityHorizonTest {
     private static final int SYNTHETIC_FLOOR = 1;
     private static final String SYNTHETIC_TYPE = "synthetic-room-type";
     private static final int SYNTHETIC_CAPACITY = 2;
+    private static final BigDecimal SYNTHETIC_RATE = new BigDecimal("100.00");
     private static final LocalDate SYNTHETIC_FROM_NIGHT = LocalDate.parse("2026-10-12");
     private static final Instant SYNTHETIC_ROLLED_AT = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -31,9 +33,9 @@ class TrackAvailabilityHorizonTest {
 
     @Test
     void aNewRoomHasNotBeenSeeded() {
-        projection.on(new RoomAdded(101, SYNTHETIC_FLOOR, "Double", 2));
+        projection.on(new RoomAdded(101, SYNTHETIC_FLOOR, "Double", 2, new BigDecimal("180.00")));
 
-        assertThat(repository.all()).containsExactly(new AvailabilityHorizonEntry(101, "Double", 2, null));
+        assertThat(repository.all()).containsExactly(new AvailabilityHorizonEntry(101, "Double", 2, new BigDecimal("180.00"), null));
     }
 
     @Test
@@ -67,11 +69,11 @@ class TrackAvailabilityHorizonTest {
     }
 
     private static RoomAdded roomAdded(int roomNumber) {
-        return new RoomAdded(roomNumber, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY);
+        return new RoomAdded(roomNumber, SYNTHETIC_FLOOR, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE);
     }
 
     private static AvailabilityRolled rolled(int roomNumber, String fromNight, String throughNight) {
-        return new AvailabilityRolled(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY,
+        return new AvailabilityRolled(roomNumber, SYNTHETIC_TYPE, SYNTHETIC_CAPACITY, SYNTHETIC_RATE,
                 LocalDate.parse(fromNight), LocalDate.parse(throughNight), SYNTHETIC_ROLLED_AT);
     }
 }

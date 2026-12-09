@@ -2,12 +2,22 @@ package com.hotel.persistence;
 
 import com.hotel.core.trackavailabilityhorizon.AvailabilityHorizonRepository;
 import com.hotel.core.trackbookingwindow.BookingWindowRepository;
+import com.hotel.core.trackfolio.FolioRepository;
+import com.hotel.core.trackguestpresence.GuestRosterRepository;
+import com.hotel.core.viewbookinglookup.BookingLookupRepository;
+import com.hotel.core.viewcleaningschedule.CleaningScheduleRepository;
 import com.hotel.core.viewroomavailability.RoomAvailabilityRepository;
 import com.hotel.core.viewroominventory.RoomInventoryRepository;
+import com.hotel.core.viewsalesreport.SalesReportRepository;
 import com.hotel.persistence.trackavailabilityhorizon.JdbcAvailabilityHorizonRepository;
 import com.hotel.persistence.trackbookingwindow.JdbcBookingWindowRepository;
+import com.hotel.persistence.trackfolio.JdbcFolioRepository;
+import com.hotel.persistence.trackguestpresence.JdbcGuestRosterRepository;
+import com.hotel.persistence.viewbookinglookup.JdbcBookingLookupRepository;
+import com.hotel.persistence.viewcleaningschedule.JdbcCleaningScheduleRepository;
 import com.hotel.persistence.viewroomavailability.JdbcRoomAvailabilityRepository;
 import com.hotel.persistence.viewroominventory.JdbcRoomInventoryRepository;
+import com.hotel.persistence.viewsalesreport.JdbcSalesReportRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.axonframework.conversion.GeneralConverter;
@@ -81,6 +91,16 @@ public final class PersistenceConfiguration {
                                    cfg -> new JdbcBookingWindowRepository(dataSource))
                 .registerComponent(AvailabilityHorizonRepository.class,
                                    cfg -> new JdbcAvailabilityHorizonRepository(dataSource))
+                .registerComponent(BookingLookupRepository.class,
+                                   cfg -> new JdbcBookingLookupRepository(dataSource))
+                .registerComponent(CleaningScheduleRepository.class,
+                                   cfg -> new JdbcCleaningScheduleRepository(dataSource))
+                .registerComponent(GuestRosterRepository.class,
+                                   cfg -> new JdbcGuestRosterRepository(dataSource))
+                .registerComponent(FolioRepository.class,
+                                   cfg -> new JdbcFolioRepository(dataSource))
+                .registerComponent(SalesReportRepository.class,
+                                   cfg -> new JdbcSalesReportRepository(dataSource))
         );
     }
 

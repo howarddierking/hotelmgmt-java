@@ -1,8 +1,11 @@
 package com.hotel.core.checkin;
 
 import com.hotel.core.events.CheckedIn;
+import com.hotel.core.events.CheckedOut;
 import com.hotel.core.events.Registered;
 import com.hotel.core.events.RoomBooked;
+import com.hotel.core.events.RoomReadied;
+import com.hotel.core.shared.BookingNotFound;
 import com.hotel.core.shared.HotelTags;
 import org.axonframework.eventsourcing.annotation.EventCriteriaBuilder;
 import org.axonframework.eventsourcing.annotation.EventSourcedEntity;
@@ -19,16 +22,16 @@ import java.time.Clock;
 import java.time.LocalDate;
 
 /**
- * Checks a guest in. Same shape as Book Room: a boundary with two branches, read off the model's
- * two {@code reads} clauses (TR-2).
+ * Checks a guest in. A boundary with three branches, read off the model's three {@code reads}
+ * clauses (TR-2): the booking, the guest, and the room.
  *
- * <p>The checks run in a fixed order. "Booking not found" comes first, so a wrong email never
- * reveals anything about the booking, not even that it was already checked in. The date checks
- * come last. Today's date comes from the injected {@link Clock}, which is in the hotel's time zone,
- * so the stay's first night begins at the hotel's midnight, not the server's.
+ * <p>The checks run in the model's order. "Booking not found" comes first, so a wrong email or room
+ * never reveals anything about the booking, not even that it was already checked in. The date checks
+ * follow, and the room's cleanliness comes last. Today's date comes from the injected {@link Clock},
+ * which is in the hotel's time zone, so the stay's first night begins at the hotel's midnight.
  *
- * <p>All four refusals are decided from history: each depends on the booking's own events, even the
- * date checks, whose dates come from Room Booked.
+ * <p>All five refusals are decided from history: each depends on the booking's or the room's own
+ * events, even the date checks, whose dates come from Room Booked.
  */
 class CheckInCommandHandler {
 
@@ -47,32 +50,40 @@ class CheckInCommandHandler {
     }
 
     private CheckedIn decide(CheckIn command, State state) {
-        if (state.booking == null || !state.booking.email().equals(command.email()) || state.guestName == null) {
+        RoomBooked booking = state.booking;
+        if (booking == null
+                || !booking.email().equals(command.email())
+                || booking.roomNumber() != command.roomNumber()
+                || state.guestName == null) {
             throw new BookingNotFound();
         }
         if (state.checkedIn) {
             throw new AlreadyCheckedIn();
         }
         LocalDate today = LocalDate.now(clock);
-        if (today.isBefore(state.booking.checkIn())) {
+        if (today.isBefore(booking.checkIn())) {
             throw new TooEarlyToCheckIn();
         }
-        if (!today.isBefore(state.booking.checkOut())) {
+        if (!today.isBefore(booking.checkOut())) {
             throw new StayEnded();
+        }
+        if (state.roomNeedsCleaning) {
+            throw new RoomNotReady();
         }
         return new CheckedIn(
                 command.bookingId(),
                 command.email(),
                 state.guestName,
-                state.booking.roomNumber(),
+                booking.roomNumber(),
+                booking.checkOut(),
                 clock.instant());
     }
 
     /**
      * The Dynamic Consistency Boundary for "may this guest check in to this booking now?".
      *
-     * <p>Two branches, OR-ed: the booking's Room Booked and Checked In by booking id, and the
-     * guest's Registered by email.
+     * <p>Three branches, OR-ed: the booking's Room Booked and Checked In by booking id, the guest's
+     * Registered by email, and the room's Checked Out and Room Readied by room number.
      */
     @EventSourcedEntity
     static final class State {
@@ -80,6 +91,8 @@ class CheckInCommandHandler {
         private @Nullable RoomBooked booking;
         private boolean checkedIn;
         private @Nullable String guestName;
+        /** Checked out since it was last readied. A room never checked out needs no cleaning. */
+        private boolean roomNeedsCleaning;
 
         @EntityCreator
         private State() {
@@ -100,6 +113,16 @@ class CheckInCommandHandler {
             guestName = event.name();
         }
 
+        @EventSourcingHandler
+        private void evolve(CheckedOut event) {
+            roomNeedsCleaning = true;
+        }
+
+        @EventSourcingHandler
+        private void evolve(RoomReadied event) {
+            roomNeedsCleaning = false;
+        }
+
         @EventCriteriaBuilder
         private static EventCriteria resolveCriteria(CheckInBoundary boundary) {
             return EventCriteria.either(
@@ -108,7 +131,10 @@ class CheckInCommandHandler {
                             .andBeingOneOfTypes(RoomBooked.TYPE, CheckedIn.TYPE),
                     EventCriteria
                             .havingTags(Tag.of(HotelTags.EMAIL, boundary.email()))
-                            .andBeingOneOfTypes(Registered.TYPE));
+                            .andBeingOneOfTypes(Registered.TYPE),
+                    EventCriteria
+                            .havingTags(Tag.of(HotelTags.ROOM_NUMBER, String.valueOf(boundary.roomNumber())))
+                            .andBeingOneOfTypes(CheckedOut.TYPE, RoomReadied.TYPE));
         }
     }
 }

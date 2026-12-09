@@ -2,8 +2,11 @@ package com.hotel.api;
 
 import com.hotel.api.booking.BookingRoutes;
 import com.hotel.api.checkin.CheckInRoutes;
+import com.hotel.api.checkout.CheckOutRoutes;
+import com.hotel.api.housekeeping.HousekeepingRoutes;
 import com.hotel.api.registration.RegistrationRoutes;
 import com.hotel.api.room.RoomRoutes;
+import com.hotel.api.sales.SalesReportRoutes;
 import com.hotel.core.shared.DomainRuleViolatedException;
 import com.hotel.core.shared.RuleViolation;
 import io.javalin.Javalin;
@@ -79,8 +82,11 @@ public final class HotelApi implements AutoCloseable {
         // One line per slice that has an HTTP surface.
         new RegistrationRoutes(commandGateway).register(routes);
         new RoomRoutes(commandGateway, queryGateway).register(routes);
-        new BookingRoutes(commandGateway).register(routes);
+        new BookingRoutes(commandGateway, queryGateway).register(routes);
         new CheckInRoutes(commandGateway).register(routes);
+        new CheckOutRoutes(commandGateway).register(routes);
+        new HousekeepingRoutes(commandGateway, queryGateway).register(routes);
+        new SalesReportRoutes(queryGateway).register(routes);
     }
 
     /**
@@ -111,12 +117,18 @@ public final class HotelApi implements AutoCloseable {
             if (violation != null) {
                 // 409: the request was well-formed but conflicts with the current state of the
                 // system — exactly what a DCB consistency check rejects. 422: the request alone
-                // breaks the rule, and would be refused whatever had happened before.
+                // breaks the rule, and would be refused whatever had happened before. 402: a
+                // service outside the hotel refused it, as when the card is declined.
                 int status = switch (violation.decidedFrom()) {
                     case HISTORY -> 409;
                     case REQUEST -> 422;
+                    case SERVICE -> 402;
                 };
-                String title = status == 409 ? "Conflict" : "Unprocessable Content";
+                String title = switch (status) {
+                    case 409 -> "Conflict";
+                    case 402 -> "Payment Required";
+                    default -> "Unprocessable Content";
+                };
                 ctx.status(status)
                    .json(ProblemDetail.of(status, title, violation.message(), violation.code()));
                 return;

@@ -15,6 +15,8 @@ export interface AvailableRoom {
   roomNumber: number
   roomType: string
   capacity: number
+  /** The price of one night, so the guest sees it before booking. */
+  nightlyRate: number
 }
 
 export interface AvailabilityResponse {
@@ -26,6 +28,8 @@ export interface BookRoomRequest {
   roomNumber: number
   checkIn: string
   checkOut: string
+  /** The payment gateway's token for the card. The card details never reach the hotel. */
+  cardToken: string
 }
 
 export interface BookRoomResponse {
